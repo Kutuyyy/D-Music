@@ -4,7 +4,7 @@ Unicode True
 !include "WordFunc.nsh"
 
 !define APPNAME "D-Music"
-!define APPVERSION "1.3.2"
+!define APPVERSION "1.3.3"
 !define EXENAME "D-Music.exe"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\YouTubeRingan"
 
@@ -14,7 +14,7 @@ InstallDir "$LOCALAPPDATA\Programs\D-Music"
 InstallDirRegKey HKCU "${UNINSTALL_KEY}" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-VIProductVersion "1.3.2.0"
+VIProductVersion "1.3.3.0"
 VIAddVersionKey "ProductName" "${APPNAME}"
 VIAddVersionKey "FileVersion" "${APPVERSION}"
 VIAddVersionKey "CompanyName" "Dimz"
@@ -26,6 +26,8 @@ VIAddVersionKey "CompanyName" "Dimz"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_RUN "$INSTDIR\${EXENAME}"
+!define MUI_FINISHPAGE_RUN_TEXT "Buka D-Music sekarang"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES

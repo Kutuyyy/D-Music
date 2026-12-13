@@ -221,6 +221,29 @@ fn parse_semver(v: &str) -> (u64, u64, u64) {
     )
 }
 
+
+#[tauri::command]
+async fn check_update_available() -> Result<String, String> {
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let api = "https://api.github.com/repos/Kutuyyy/D-Music/releases/latest";
+        let mut resp = ureq::get(api)
+            .header("User-Agent", "D-Music-Updater")
+            .header("Accept", "application/vnd.github+json")
+            .call()
+            .map_err(|e| e.to_string())?;
+        let body: serde_json::Value = resp.body_mut().read_json().map_err(|e| e.to_string())?;
+        let tag = body["tag_name"].as_str().unwrap_or("").to_string();
+        if parse_semver(&tag) > parse_semver(&current) {
+            Ok(tag.trim_start_matches('v').to_string())
+        } else {
+            Ok(String::new())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 async fn check_update(app: tauri::AppHandle) -> Result<String, String> {
     let current = env!("CARGO_PKG_VERSION").to_string();
@@ -267,10 +290,9 @@ async fn check_update(app: tauri::AppHandle) -> Result<String, String> {
             .limit(200 * 1024 * 1024)
             .read_to_vec()
             .map_err(|e| e.to_string())?;
-        let path = std::env::temp_dir().join("YouTube-Ringan-Setup.exe");
+        let path = std::env::temp_dir().join("D-Music-Setup.exe");
         std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
         std::process::Command::new(&path)
-            .arg("/S")
             .spawn()
             .map_err(|e| e.to_string())?;
         Ok(Some(tag))
@@ -280,7 +302,7 @@ async fn check_update(app: tauri::AppHandle) -> Result<String, String> {
     match result {
         Some(tag) => {
             app.exit(0);
-            Ok(format!("Menginstall versi {}…", tag.trim_start_matches('v')))
+            Ok(format!("Installer versi {} dibuka, ikuti langkahnya…", tag.trim_start_matches('v')))
         }
         None => Ok("Sudah versi terbaru".to_string()),
     }
@@ -337,6 +359,9 @@ window.ytApp = {
   },
   getVersion: function () {
     return window.__TAURI__.core.invoke('get_version');
+  },
+  checkUpdateAvailable: function () {
+    return window.__TAURI__.core.invoke('check_update_available');
   },
   checkUpdate: function () {
     return window.__TAURI__.core.invoke('check_update');
@@ -413,6 +438,7 @@ fn main() {
             set_background_prefs,
             get_version,
             check_update,
+            check_update_available,
             quit_app,
             dl_enqueue,
             dl_cancel,

@@ -129,6 +129,12 @@
           "markdownDescription": "Enables the check_update command without any pre-configured scope."
         },
         {
+          "description": "Enables the check_update_available command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-check-update-available",
+          "markdownDescription": "Enables the check_update_available command without any pre-configured scope."
+        },
+        {
           "description": "Enables the dl_cancel command without any pre-configured scope.",
           "type": "string",
           "const": "allow-dl-cancel",
@@ -211,6 +217,12 @@
           "type": "string",
           "const": "deny-check-update",
           "markdownDescription": "Denies the check_update command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the check_update_available command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-check-update-available",
+          "markdownDescription": "Denies the check_update_available command without any pre-configured scope."
         },
         {
           "description": "Denies the dl_cancel command without any pre-configured scope.",

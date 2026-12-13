@@ -19,6 +19,7 @@
     "allow-set-background-prefs",
     "allow-get-version",
     "allow-check-update",
+    "allow-check-update-available",
     "allow-quit-app",
     "allow-dl-enqueue",
     "allow-dl-cancel",

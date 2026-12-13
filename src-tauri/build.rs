@@ -7,6 +7,7 @@ fn main() {
                 "set_background_prefs",
                 "get_version",
                 "check_update",
+            "check_update_available",
                 "quit_app",
                 "dl_enqueue",
                 "dl_cancel",
