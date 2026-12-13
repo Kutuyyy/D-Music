@@ -1,0 +1,10 @@
+
+[[permission]]
+identifier = "allow-dl-default-folder"
+description = "Enables the dl_default_folder command without any pre-configured scope."
+commands.allow = ["dl_default_folder"]
+
+[[permission]]
+identifier = "deny-dl-default-folder"
+description = "Denies the dl_default_folder command without any pre-configured scope."
+commands.deny = ["dl_default_folder"]

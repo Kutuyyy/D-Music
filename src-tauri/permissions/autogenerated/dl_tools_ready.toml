@@ -1,0 +1,10 @@
+
+[[permission]]
+identifier = "allow-dl-tools-ready"
+description = "Enables the dl_tools_ready command without any pre-configured scope."
+commands.allow = ["dl_tools_ready"]
+
+[[permission]]
+identifier = "deny-dl-tools-ready"
+description = "Denies the dl_tools_ready command without any pre-configured scope."
+commands.deny = ["dl_tools_ready"]

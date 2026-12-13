@@ -1,0 +1,38 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "description": "Izin jendela utama + halaman player online (tombol pin/minimize/close, drag, ubah ukuran, Dynamic Island)",
+  "identifier": "default",
+  "permissions": [
+    "core:default",
+    "core:window:allow-minimize",
+    "core:window:allow-close",
+    "core:window:allow-set-always-on-top",
+    "core:window:allow-set-size",
+    "core:window:allow-set-min-size",
+    "core:window:allow-set-position",
+    "core:window:allow-start-dragging",
+    "allow-set-island-mode",
+    "allow-resize-island",
+    "allow-set-background-prefs",
+    "allow-get-version",
+    "allow-check-update",
+    "allow-quit-app",
+    "allow-dl-enqueue",
+    "allow-dl-cancel",
+    "allow-dl-default-folder",
+    "allow-dl-pick-folder",
+    "allow-dl-open-folder",
+    "allow-dl-tools-ready",
+    "allow-yt-search",
+    "allow-open-url"
+  ],
+  "remote": {
+    "urls": [
+      "https://demo-yt-music.febry-game99.workers.dev/*",
+      "http://127.0.0.1:8789/*"
+    ]
+  },
+  "windows": [
+    "main"
+  ]
+}

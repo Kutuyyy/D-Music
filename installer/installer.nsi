@@ -1,0 +1,112 @@
+Unicode True
+!include "MUI2.nsh"
+!include "LogicLib.nsh"
+!include "WordFunc.nsh"
+
+!define APPNAME "D-Music"
+!define APPVERSION "1.3.0"
+!define EXENAME "D-Music.exe"
+!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\YouTubeRingan"
+
+Name "${APPNAME} ${APPVERSION}"
+OutFile "D-Music-Setup-${APPVERSION}.exe"
+InstallDir "$LOCALAPPDATA\Programs\D-Music"
+InstallDirRegKey HKCU "${UNINSTALL_KEY}" "InstallLocation"
+RequestExecutionLevel user
+SetCompressor /SOLID lzma
+VIProductVersion "1.3.0.0"
+VIAddVersionKey "ProductName" "${APPNAME}"
+VIAddVersionKey "FileVersion" "${APPVERSION}"
+VIAddVersionKey "CompanyName" "Dimz"
+
+!define MUI_ICON "..\src-tauri\icons\icon.ico"
+!define MUI_UNICON "..\src-tauri\icons\icon.ico"
+!define MUI_ABORTWARNING
+
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Indonesian"
+
+
+Function .onInit
+  ReadRegStr $0 HKCU "${UNINSTALL_KEY}" "DisplayVersion"
+  ${If} $0 == ""
+    Return
+  ${EndIf}
+  ${VersionCompare} $0 "${APPVERSION}" $1
+  ${If} $1 == 2
+    MessageBox MB_OK|MB_ICONINFORMATION "D-Music $0 terpasang di komputer ini.$\r$\nInstaller ini akan memperbaruinya ke versi ${APPVERSION} di folder yang sama." /SD IDOK
+  ${ElseIf} $1 == 0
+    MessageBox MB_YESNO|MB_ICONQUESTION "D-Music ${APPVERSION} sudah terpasang.$\r$\nPasang ulang (repair) versi yang sama?" /SD IDYES IDYES +2
+    Abort
+  ${ElseIf} $1 == 1
+    MessageBox MB_YESNO|MB_ICONEXCLAMATION "Versi terpasang ($0) lebih baru dari installer ini (${APPVERSION}).$\r$\nLanjut menurunkan versi (downgrade)?" /SD IDNO IDYES +2
+    Abort
+  ${EndIf}
+FunctionEnd
+
+Section "Install"
+  DetailPrint "Menutup D-Music versi lama bila sedang berjalan..."
+  nsExec::ExecToLog 'taskkill /IM "${EXENAME}" /F'
+  nsExec::ExecToLog 'taskkill /IM "YouTube Ringan.exe" /F'
+  nsExec::ExecToLog 'taskkill /IM "youtube-ringan.exe" /F'
+  Sleep 600
+
+  SetOutPath "$INSTDIR"
+  Delete "$INSTDIR\${EXENAME}"
+  Delete "$INSTDIR\YouTube Ringan.exe"
+  Delete "$INSTDIR\tools\yt-dlp.exe"
+  Delete "$INSTDIR\tools\ffmpeg.exe"
+  RMDir "$INSTDIR\tools"
+  Delete "$INSTDIR\youtube-ringan.exe"
+  Delete "$INSTDIR\icon.ico"
+  File "/oname=${EXENAME}" "..\src-tauri\target\x86_64-pc-windows-msvc\release\youtube-ringan.exe"
+  SetOutPath "$INSTDIR\tools"
+  File "..\tools\yt-dlp.exe"
+  File "..\tools\ffmpeg.exe"
+  SetOutPath "$INSTDIR"
+
+  ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
+  ${If} $0 == ""
+    DetailPrint "Memasang Microsoft Edge WebView2 Runtime..."
+    NSISdl::download "https://go.microsoft.com/fwlink/p/?LinkId=2124703" "$TEMP\MicrosoftEdgeWebview2Setup.exe"
+    Pop $1
+    ${If} $1 == "success"
+      ExecWait '"$TEMP\MicrosoftEdgeWebview2Setup.exe" /silent /install'
+    ${EndIf}
+  ${EndIf}
+
+  CreateDirectory "$SMPROGRAMS\${APPNAME}"
+  CreateShortcut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\${EXENAME}" ""
+  CreateShortcut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${EXENAME}" ""
+
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${APPNAME}"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${APPVERSION}"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "Dimz"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\${EXENAME}"
+  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
+SectionEnd
+
+Section "Uninstall"
+  nsExec::ExecToLog 'taskkill /IM "${EXENAME}" /F'
+  Sleep 400
+  Delete "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk"
+  RMDir "$SMPROGRAMS\${APPNAME}"
+  Delete "$DESKTOP\${APPNAME}.lnk"
+  Delete "$INSTDIR\${EXENAME}"
+  Delete "$INSTDIR\tools\yt-dlp.exe"
+  Delete "$INSTDIR\tools\ffmpeg.exe"
+  RMDir "$INSTDIR\tools"
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir "$INSTDIR"
+  DeleteRegKey HKCU "${UNINSTALL_KEY}"
+SectionEnd

@@ -1,0 +1,10 @@
+
+[[permission]]
+identifier = "allow-dl-pick-folder"
+description = "Enables the dl_pick_folder command without any pre-configured scope."
+commands.allow = ["dl_pick_folder"]
+
+[[permission]]
+identifier = "deny-dl-pick-folder"
+description = "Denies the dl_pick_folder command without any pre-configured scope."
+commands.deny = ["dl_pick_folder"]
