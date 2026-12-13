@@ -132,17 +132,19 @@ fn set_island_mode(
 ) -> Result<(), String> {
     let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     if active {
-        if guard.pos.is_none() {
-            guard.pos = win.outer_position().ok();
-            if let Ok(sz) = win.inner_size() {
-                let scale = win
-                    .current_monitor()
-                    .ok()
-                    .flatten()
-                    .map(|m| m.scale_factor())
-                    .unwrap_or(1.0);
-                guard.width = sz.width as f64 / scale;
-                guard.height = sz.height as f64 / scale;
+        guard.pos = win.outer_position().ok();
+        if let Ok(sz) = win.inner_size() {
+            let scale = win
+                .current_monitor()
+                .ok()
+                .flatten()
+                .map(|m| m.scale_factor())
+                .unwrap_or(1.0);
+            let w = sz.width as f64 / scale;
+            let h = sz.height as f64 / scale;
+            if w > 400.0 && h > 400.0 {
+                guard.width = w;
+                guard.height = h;
             }
         }
         let _ = win.set_min_size(Some(LogicalSize::new(160.0, 28.0)));
@@ -153,9 +155,9 @@ fn set_island_mode(
         let _ = win.show();
         let _ = win.set_focus();
     } else {
-        let target_w = restore_width.unwrap_or(guard.width).max(340.0);
-        let target_h = restore_height.unwrap_or(guard.height).max(300.0);
-        let _ = win.set_min_size(Some(LogicalSize::new(340.0, 300.0)));
+        let target_w = restore_width.unwrap_or(guard.width).max(760.0);
+        let target_h = restore_height.unwrap_or(guard.height).max(560.0);
+        let _ = win.set_min_size(Some(LogicalSize::new(520.0, 420.0)));
         let _ = win.set_size(LogicalSize::new(target_w, target_h));
         if let Some(pos) = guard.pos.take() {
             let _ = win.set_position(pos);
@@ -223,7 +225,7 @@ fn parse_semver(v: &str) -> (u64, u64, u64) {
 async fn check_update(app: tauri::AppHandle) -> Result<String, String> {
     let current = env!("CARGO_PKG_VERSION").to_string();
     let result = tauri::async_runtime::spawn_blocking(move || -> Result<Option<String>, String> {
-        let api = "https://api.github.com/repos/Kutuyyy/youtube-ringan-tauri/releases/latest";
+        let api = "https://api.github.com/repos/Kutuyyy/D-Music/releases/latest";
         let mut resp = ureq::get(api)
             .header("User-Agent", "YouTube-Ringan-Updater")
             .header("Accept", "application/vnd.github+json")
@@ -301,6 +303,10 @@ fn set_background_prefs(
 
 const BRIDGE_JS: &str = r#"
 window.ytApp = {
+  toggleMaximize: function () {
+    var win = window.__TAURI__.window.getCurrentWindow();
+    win.isMaximized().then(function (m) { if (m) win.unmaximize(); else win.maximize(); });
+  },
   minimize: function () {
     window.__TAURI__.window.getCurrentWindow().minimize();
   },
