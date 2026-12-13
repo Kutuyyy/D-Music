@@ -138,9 +138,9 @@ kamu ingin mendukung pengembangannya, kamu bisa donasi lewat
 Repo ini berisi shell desktop D-Music (Rust/Tauri), installer, dan
 workflow rilis, yang terbuka untuk diperiksa. Antarmuka D-Music bersifat
 proprietary, tidak disertakan di repo ini, dan dimuat aplikasi dari server
-resmi di https://music.dimzhub.my.id. Aset gambar bawaan aplikasi juga
-tidak disertakan. Membangun shell dari repo ini tidak menghasilkan salinan
-D-Music yang utuh tanpa server resmi tersebut.
+resmi D-Music. Aset gambar bawaan aplikasi juga tidak disertakan.
+Membangun shell dari repo ini tidak menghasilkan salinan D-Music yang utuh
+tanpa server resmi tersebut.
 
 ## Lisensi
 

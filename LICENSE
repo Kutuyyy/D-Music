@@ -9,9 +9,8 @@ name is not permitted.
 
 The D-Music user interface, server-side code, and bundled image assets are
 proprietary, are not included in this repository, and are served from the
-official server at https://music.dimzhub.my.id. No rights are granted to
-copy, redistribute, or create derivative works from the user interface or
-assets.
+official D-Music server. No rights are granted to copy, redistribute, or
+create derivative works from the user interface or assets.
 
 Third-party components (including yt-dlp and ffmpeg, distributed with
 release builds) remain under their respective licenses.
