@@ -398,8 +398,8 @@ window.ytApp = {
   dlToolsReady: function () {
     return window.__TAURI__.core.invoke('dl_tools_ready');
   },
-  ytSearch: function (query) {
-    return window.__TAURI__.core.invoke('yt_search', { query: query });
+  ytSearch: function (query, continuation) {
+    return window.__TAURI__.core.invoke('yt_search', { query: query, continuation: arguments[1] || null });
   },
   openUrl: function (url) {
     return window.__TAURI__.core.invoke('open_url', { url: url });
@@ -855,7 +855,7 @@ fn dl_tools_ready(app: tauri::AppHandle) -> bool {
 }
 
 #[tauri::command]
-fn yt_search(query: String) -> Result<serde_json::Value, String> {
+fn yt_search(query: String, continuation: Option<String>) -> Result<serde_json::Value, String> {
     let body = serde_json::json!({
         "context": {"client": {
             "clientName": "WEB",
@@ -864,6 +864,17 @@ fn yt_search(query: String) -> Result<serde_json::Value, String> {
         }},
         "query": query
     });
+    let mut body = body;
+    if let Some(cont) = continuation.as_ref().filter(|c| !c.is_empty()) {
+        body = serde_json::json!({
+            "context": {"client": {
+                "clientName": "WEB",
+                "clientVersion": "2.20241201.00.00",
+                "hl": "id", "gl": "ID"
+            }},
+            "continuation": cont
+        });
+    }
     let mut resp = ureq::post("https://www.youtube.com/youtubei/v1/search?prettyPrint=false")
         .header("Content-Type", "application/json")
         .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
@@ -872,7 +883,7 @@ fn yt_search(query: String) -> Result<serde_json::Value, String> {
     let data: serde_json::Value = resp.body_mut().read_json().map_err(|e| e.to_string())?;
     let mut out: Vec<serde_json::Value> = Vec::new();
     fn walk(v: &serde_json::Value, out: &mut Vec<serde_json::Value>) {
-        if out.len() >= 30 {
+        if out.len() >= 20 {
             return;
         }
         match v {
@@ -910,7 +921,23 @@ fn yt_search(query: String) -> Result<serde_json::Value, String> {
         }
     }
     walk(&data, &mut out);
-    Ok(serde_json::Value::Array(out))
+    fn find_cont(v: &serde_json::Value) -> Option<String> {
+        match v {
+            serde_json::Value::Object(map) => {
+                if let Some(tok) = map.get("continuationEndpoint").and_then(|c| c.pointer("/continuationCommand/token")).and_then(|x| x.as_str()) {
+                    return Some(tok.to_string());
+                }
+                for val in map.values() { if let Some(s) = find_cont(val) { return Some(s); } }
+                None
+            }
+            serde_json::Value::Array(arr) => {
+                for val in arr { if let Some(s) = find_cont(val) { return Some(s); } }
+                None
+            }
+            _ => None,
+        }
+    }
+    Ok(serde_json::json!({"items": out, "continuation": find_cont(&data)}))
 }
 
 #[tauri::command]
