@@ -1,0 +1,24 @@
+name: Salin asset rilis lama
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  salin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Salin asset dari repo lama
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          for tag in v1.3.0 v1.3.1 v1.3.2 v1.3.3 v1.3.4 v1.3.5 v1.3.6 v1.3.7 v1.3.8 v1.3.9 v1.3.10; do
+            echo "== $tag =="
+            names=$(gh api "repos/Kutuyyy/D-Music/releases/tags/$tag" --jq '.assets[].name')
+            for name in $names; do
+              echo "-- $name"
+              curl -fsSL -o "/tmp/$name" "https://github.com/Kutuyyy/D-Music/releases/download/$tag/$name"
+              gh release upload "$tag" "/tmp/$name" --clobber --repo "$GITHUB_REPOSITORY"
+              rm -f "/tmp/$name"
+            done
+          done
+          echo "SELESAI"
