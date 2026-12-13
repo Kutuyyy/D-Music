@@ -41,9 +41,43 @@ mod win_power {
     const ES_CONTINUOUS: u32 = 0x8000_0000;
     const ES_SYSTEM_REQUIRED: u32 = 0x0000_0001;
 
+    #[repr(C)]
+    struct MemoryStatusEx {
+        length: u32,
+        memory_load: u32,
+        total_phys: u64,
+        avail_phys: u64,
+        total_page_file: u64,
+        avail_page_file: u64,
+        total_virtual: u64,
+        avail_virtual: u64,
+        avail_extended_virtual: u64,
+    }
+
     extern "system" {
         fn SetThreadExecutionState(es_flags: u32) -> u32;
         fn GetSystemPowerStatus(lp_system_power_status: *mut SystemPowerStatus) -> i32;
+        fn GlobalMemoryStatusEx(lp_buffer: *mut MemoryStatusEx) -> i32;
+    }
+
+    pub fn total_memory_gb() -> f64 {
+        let mut status = MemoryStatusEx {
+            length: std::mem::size_of::<MemoryStatusEx>() as u32,
+            memory_load: 0,
+            total_phys: 0,
+            avail_phys: 0,
+            total_page_file: 0,
+            avail_page_file: 0,
+            total_virtual: 0,
+            avail_virtual: 0,
+            avail_extended_virtual: 0,
+        };
+        unsafe {
+            if GlobalMemoryStatusEx(&mut status) != 0 && status.total_phys > 0 {
+                return status.total_phys as f64 / 1_073_741_824.0;
+            }
+        }
+        0.0
     }
 
     pub fn is_on_ac_power() -> bool {
@@ -75,10 +109,11 @@ mod win_power {
     }
 }
 
-fn apply_system_awake(prefs: &mut BgPrefs) {
+fn apply_system_awake(prefs: &mut BgPrefs, playing: bool) {
+    let active = prefs.keep_awake && playing;
     #[cfg(target_os = "windows")]
     {
-        win_power::apply_keep_awake(prefs.keep_awake, prefs.allow_on_battery);
+        win_power::apply_keep_awake(active, prefs.allow_on_battery);
     }
     #[cfg(target_os = "macos")]
     {
@@ -86,7 +121,7 @@ fn apply_system_awake(prefs: &mut BgPrefs) {
             let _ = child.kill();
             let _ = child.wait();
         }
-        if prefs.keep_awake {
+        if active {
             let pid = std::process::id().to_string();
             let mut args = vec!["-i", "-w", &pid];
             if !prefs.allow_on_battery {
@@ -99,7 +134,7 @@ fn apply_system_awake(prefs: &mut BgPrefs) {
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
-        let _ = prefs;
+        let _ = (prefs, active);
     }
 }
 
@@ -120,8 +155,545 @@ fn center_top_on_monitor(win: &tauri::WebviewWindow, logical_w: f64, top_margin_
     }
 }
 
+
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Surface {
+    Visible,
+    Island,
+    Tray,
+}
+
+impl Surface {
+    fn as_str(&self) -> &'static str {
+        match self {
+            Surface::Visible => "visible",
+            Surface::Island => "island",
+            Surface::Tray => "tray",
+        }
+    }
+    fn parse(s: &str) -> Option<Surface> {
+        match s {
+            "visible" => Some(Surface::Visible),
+            "island" => Some(Surface::Island),
+            "tray" => Some(Surface::Tray),
+            _ => None,
+        }
+    }
+}
+
+struct RuntimeInner {
+    surface: Surface,
+    playing: bool,
+    perf_mode: String,
+    island_active: bool,
+    suspended: bool,
+    generation: u64,
+}
+
+struct RuntimeState(Mutex<RuntimeInner>);
+
+fn valid_perf_mode(mode: &str) -> bool {
+    matches!(mode, "light" | "normal" | "high")
+}
+
+fn perf_mode_file(app: Option<&tauri::AppHandle>) -> Option<PathBuf> {
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        if !local.is_empty() {
+            return Some(PathBuf::from(local).join("D-Music").join("perf-mode"));
+        }
+    }
+    app.and_then(|a| a.path().app_data_dir().ok())
+        .map(|d| d.join("perf-mode"))
+}
+
+fn read_perf_mode(app: Option<&tauri::AppHandle>) -> String {
+    if let Some(path) = perf_mode_file(app) {
+        if let Ok(content) = std::fs::read_to_string(&path) {
+            let mode = content.trim().to_lowercase();
+            if valid_perf_mode(&mode) {
+                return mode;
+            }
+        }
+    }
+    "normal".to_string()
+}
+
+fn eval_surface(win: &tauri::WebviewWindow, surface: Surface) {
+    let _ = win.eval(format!(
+        "window.__dmSurface && window.__dmSurface('{}')",
+        surface.as_str()
+    ));
+}
+
+#[cfg(windows)]
+fn webview_apply_surface(app: &tauri::AppHandle, surface: Surface) {
+    let Some(win) = app.get_webview_window("main") else {
+        return;
+    };
+    let win_eval = win.clone();
+    let app_state = app.clone();
+    let _ = win.with_webview(move |platform| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::*;
+        use windows::core::Interface;
+        let controller = platform.controller();
+        let core = controller.CoreWebView2().ok();
+        match surface {
+            Surface::Tray => {
+                eval_surface(&win_eval, surface);
+                let _ = controller.SetIsVisible(false);
+                if let Some(core) = &core {
+                    if let Ok(w19) = core.cast::<ICoreWebView2_19>() {
+                        let _ = w19.SetMemoryUsageTargetLevel(
+                            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+                        );
+                    }
+                }
+            }
+            Surface::Visible | Surface::Island => {
+                if let Some(core) = &core {
+                    if let Ok(w3) = core.cast::<ICoreWebView2_3>() {
+                        let mut suspended = windows::core::BOOL::default();
+                        if w3.IsSuspended(&mut suspended).is_ok() && suspended.as_bool() {
+                            let _ = w3.Resume();
+                        }
+                    }
+                }
+                if let Some(rt) = app_state.try_state::<RuntimeState>() {
+                    if let Ok(mut guard) = rt.0.lock() {
+                        guard.suspended = false;
+                    }
+                }
+                let _ = controller.SetIsVisible(true);
+                if let Some(core) = &core {
+                    if let Ok(w19) = core.cast::<ICoreWebView2_19>() {
+                        let _ = w19.SetMemoryUsageTargetLevel(
+                            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+                        );
+                    }
+                }
+                eval_surface(&win_eval, surface);
+            }
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn webview_apply_surface(app: &tauri::AppHandle, surface: Surface) {
+    if let Some(win) = app.get_webview_window("main") {
+        eval_surface(&win, surface);
+    }
+}
+
+fn schedule_suspend(app: &tauri::AppHandle, generation: u64) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(5 * 60));
+        let still_idle = app
+            .try_state::<RuntimeState>()
+            .and_then(|rt| {
+                rt.0.lock().ok().map(|g| {
+                    g.generation == generation
+                        && g.surface == Surface::Tray
+                        && !g.playing
+                        && !g.suspended
+                })
+            })
+            .unwrap_or(false);
+        if !still_idle {
+            return;
+        }
+        #[cfg(windows)]
+        {
+            let Some(win) = app.get_webview_window("main") else {
+                return;
+            };
+            let app_cb = app.clone();
+            let _ = win.with_webview(move |platform| unsafe {
+                use webview2_com::Microsoft::Web::WebView2::Win32::*;
+                use windows::core::Interface;
+                let still_idle = app_cb
+                    .try_state::<RuntimeState>()
+                    .and_then(|rt| {
+                        rt.0.lock().ok().map(|g| {
+                            g.generation == generation
+                                && g.surface == Surface::Tray
+                                && !g.playing
+                                && !g.suspended
+                        })
+                    })
+                    .unwrap_or(false);
+                if !still_idle {
+                    return;
+                }
+                let controller = platform.controller();
+                let _ = controller.SetIsVisible(false);
+                let Ok(core) = controller.CoreWebView2() else {
+                    return;
+                };
+                if let Ok(w19) = core.cast::<ICoreWebView2_19>() {
+                    let _ = w19.SetMemoryUsageTargetLevel(
+                        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+                    );
+                }
+                if let Ok(w3) = core.cast::<ICoreWebView2_3>() {
+                    let app_handler = app_cb.clone();
+                    let handler = webview2_com::TrySuspendCompletedHandler::create(Box::new(
+                        move |result, success| {
+                            if result.is_ok() && success {
+                                let restore = app_handler
+                                    .try_state::<RuntimeState>()
+                                    .and_then(|rt| {
+                                        rt.0.lock().ok().map(|mut g| {
+                                            g.suspended = true;
+                                            if g.surface == Surface::Tray && !g.playing {
+                                                None
+                                            } else if g.island_active {
+                                                Some(Surface::Island)
+                                            } else {
+                                                Some(Surface::Visible)
+                                            }
+                                        })
+                                    })
+                                    .unwrap_or(None);
+                                if let Some(surface) = restore {
+                                    apply_runtime(
+                                        &app_handler,
+                                        Some(surface),
+                                        None,
+                                        None,
+                                        None,
+                                    );
+                                }
+                            }
+                            Ok(())
+                        },
+                    ));
+                    let _ = w3.TrySuspend(&handler);
+                }
+            });
+        }
+    });
+}
+
+fn apply_runtime(
+    app: &tauri::AppHandle,
+    surface: Option<Surface>,
+    playing: Option<bool>,
+    perf_mode: Option<String>,
+    island_active: Option<bool>,
+) {
+    let (snapshot_surface, snapshot_playing, generation, state_changed) = {
+        let Some(rt) = app.try_state::<RuntimeState>() else {
+            return;
+        };
+        let Ok(mut guard) = rt.0.lock() else {
+            return;
+        };
+        let mut changed = false;
+        if let Some(s) = surface {
+            if guard.surface != s {
+                guard.surface = s;
+                changed = true;
+            }
+            match s {
+                Surface::Island => guard.island_active = true,
+                Surface::Visible => guard.island_active = false,
+                Surface::Tray => {}
+            }
+        }
+        if let Some(p) = playing {
+            if guard.playing != p {
+                guard.playing = p;
+                changed = true;
+            }
+        }
+        if let Some(mode) = perf_mode {
+            if valid_perf_mode(&mode) {
+                guard.perf_mode = mode;
+            }
+        }
+        if let Some(active) = island_active {
+            guard.island_active = active;
+        }
+        if changed {
+            guard.generation += 1;
+        }
+        (guard.surface, guard.playing, guard.generation, changed)
+    };
+    if let Some(bg) = app.try_state::<BgState>() {
+        if let Ok(mut guard) = bg.0.lock() {
+            apply_system_awake(&mut guard, snapshot_playing);
+        }
+    }
+    if surface.is_some() {
+        webview_apply_surface(app, snapshot_surface);
+    }
+    if state_changed && snapshot_surface == Surface::Tray && !snapshot_playing {
+        schedule_suspend(app, generation);
+    }
+}
+
+fn current_playing(app: &tauri::AppHandle) -> bool {
+    app.try_state::<RuntimeState>()
+        .and_then(|rt| rt.0.lock().ok().map(|g| g.playing))
+        .unwrap_or(false)
+}
+
 #[tauri::command]
-fn set_island_mode(
+async fn set_runtime_state(
+    app: tauri::AppHandle,
+    surface: String,
+    playing: bool,
+    perf_mode: String,
+) -> Result<(), String> {
+    let surface = Surface::parse(&surface)
+        .ok_or_else(|| format!("surface tidak dikenal: {surface}"))?;
+    let perf = if valid_perf_mode(&perf_mode) {
+        Some(perf_mode)
+    } else {
+        None
+    };
+    apply_runtime(&app, Some(surface), Some(playing), perf, None);
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_perf_mode(app: tauri::AppHandle, mode: String) -> Result<(), String> {
+    let mode = mode.trim().to_lowercase();
+    if !valid_perf_mode(&mode) {
+        return Err(format!("mode performa tidak dikenal: {mode}"));
+    }
+    let path = perf_mode_file(Some(&app))
+        .ok_or_else(|| "folder data aplikasi tidak ditemukan".to_string())?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&path, &mode).map_err(|e| e.to_string())?;
+    apply_runtime(&app, None, None, Some(mode), None);
+    Ok(())
+}
+
+#[tauri::command]
+async fn get_system_memory_gb() -> f64 {
+    #[cfg(windows)]
+    {
+        win_power::total_memory_gb()
+    }
+    #[cfg(not(windows))]
+    {
+        if let Ok(info) = std::fs::read_to_string("/proc/meminfo") {
+            for line in info.lines() {
+                if let Some(rest) = line.strip_prefix("MemTotal:") {
+                    if let Some(kb) = rest
+                        .split_whitespace()
+                        .next()
+                        .and_then(|v| v.parse::<f64>().ok())
+                    {
+                        return kb * 1024.0 / 1_073_741_824.0;
+                    }
+                }
+            }
+        }
+        0.0
+    }
+}
+
+
+struct LocalEntry {
+    path: PathBuf,
+    folder: PathBuf,
+}
+
+struct LocalMediaState(Mutex<std::collections::HashMap<String, LocalEntry>>);
+
+fn valid_video_id(id: &str) -> bool {
+    id.len() == 11
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+fn media_extension_ok(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(|e| {
+            matches!(
+                e.to_lowercase().as_str(),
+                "mp3" | "m4a" | "opus" | "ogg" | "mp4" | "webm"
+            )
+        })
+        .unwrap_or(false)
+}
+
+fn validate_local_media(
+    video_id: &str,
+    path: &str,
+    folder: &str,
+) -> Result<LocalEntry, String> {
+    if !valid_video_id(video_id) {
+        return Err("videoId tidak valid".to_string());
+    }
+    let folder_canon = std::fs::canonicalize(folder)
+        .map_err(|_| "folder download tidak ditemukan".to_string())?;
+    if !folder_canon.is_dir() {
+        return Err("folder download bukan direktori".to_string());
+    }
+    let path_canon =
+        std::fs::canonicalize(path).map_err(|_| "file lokal tidak ditemukan".to_string())?;
+    if !path_canon.is_file() {
+        return Err("path lokal bukan file".to_string());
+    }
+    if !path_canon.starts_with(&folder_canon) {
+        return Err("file lokal di luar folder download".to_string());
+    }
+    if !media_extension_ok(&path_canon) {
+        return Err("ekstensi file lokal tidak didukung".to_string());
+    }
+    Ok(LocalEntry {
+        path: path_canon,
+        folder: folder_canon,
+    })
+}
+
+fn register_local_entry(app: &tauri::AppHandle, video_id: &str, entry: LocalEntry) {
+    if let Some(state) = app.try_state::<LocalMediaState>() {
+        if let Ok(mut guard) = state.0.lock() {
+            guard.insert(video_id.to_string(), entry);
+        }
+    }
+}
+
+#[tauri::command]
+async fn register_local_media(
+    app: tauri::AppHandle,
+    video_id: String,
+    path: String,
+    folder: String,
+) -> bool {
+    match validate_local_media(&video_id, &path, &folder) {
+        Ok(entry) => {
+            register_local_entry(&app, &video_id, entry);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+#[tauri::command]
+async fn local_media_url(app: tauri::AppHandle, video_id: String) -> Option<String> {
+    if !valid_video_id(&video_id) {
+        return None;
+    }
+    let entry = {
+        let state = app.try_state::<LocalMediaState>()?;
+        let guard = state.0.lock().ok()?;
+        guard.get(&video_id).map(|e| LocalEntry {
+            path: e.path.clone(),
+            folder: e.folder.clone(),
+        })?
+    };
+    let checked = validate_local_media(
+        &video_id,
+        &entry.path.to_string_lossy(),
+        &entry.folder.to_string_lossy(),
+    );
+    let entry = match checked {
+        Ok(e) => e,
+        Err(_) => {
+            if let Some(state) = app.try_state::<LocalMediaState>() {
+                if let Ok(mut guard) = state.0.lock() {
+                    guard.remove(&video_id);
+                }
+            }
+            return None;
+        }
+    };
+    app.asset_protocol_scope().allow_file(&entry.path).ok()?;
+    let win = app.get_webview_window("main")?;
+    win.convert_file_src(&entry.path, None).ok()
+}
+
+fn scan_local_media(folder: &std::path::Path, video_id: &str) -> Option<PathBuf> {
+    let needle = format!("[{video_id}]");
+    let mut matches: Vec<PathBuf> = Vec::new();
+    let mut stack: Vec<(PathBuf, usize)> = vec![(folder.to_path_buf(), 0)];
+    let mut visited: usize = 0;
+    while let Some((dir, depth)) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            visited += 1;
+            if visited > 20_000 {
+                break;
+            }
+            let path = entry.path();
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if file_type.is_dir() {
+                if depth < 4 {
+                    stack.push((path, depth + 1));
+                }
+            } else if file_type.is_file()
+                && media_extension_ok(&path)
+                && path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|n| n.contains(&needle))
+                    .unwrap_or(false)
+            {
+                matches.push(path);
+            }
+        }
+        if visited > 20_000 {
+            break;
+        }
+    }
+    matches.sort();
+    matches.into_iter().next()
+}
+
+#[tauri::command]
+async fn find_local_media(
+    app: tauri::AppHandle,
+    video_id: String,
+    folder: String,
+) -> Option<String> {
+    if !valid_video_id(&video_id) {
+        return None;
+    }
+    let folder_canon = std::fs::canonicalize(&folder).ok()?;
+    if !folder_canon.is_dir() {
+        return None;
+    }
+    let scan_folder = folder_canon.clone();
+    let scan_id = video_id.clone();
+    let found = tauri::async_runtime::spawn_blocking(move || {
+        scan_local_media(&scan_folder, &scan_id)
+    })
+    .await
+    .ok()??;
+    let entry = validate_local_media(
+        &video_id,
+        &found.to_string_lossy(),
+        &folder_canon.to_string_lossy(),
+    )
+    .ok()?;
+    let display = entry
+        .path
+        .to_string_lossy()
+        .strip_prefix(r"\\?\")
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| entry.path.to_string_lossy().to_string());
+    register_local_entry(&app, &video_id, entry);
+    Some(display)
+}
+
+#[tauri::command]
+async fn set_island_mode(
+    app: tauri::AppHandle,
     win: tauri::WebviewWindow,
     state: tauri::State<'_, IslandState>,
     active: bool,
@@ -165,6 +737,14 @@ fn set_island_mode(
             let _ = win.center();
         }
     }
+    drop(guard);
+    apply_runtime(
+        &app,
+        Some(if active { Surface::Island } else { Surface::Visible }),
+        None,
+        None,
+        Some(active),
+    );
     Ok(())
 }
 
@@ -194,7 +774,7 @@ fn quit_app(app: tauri::AppHandle) {
     if let Some(bg) = app.try_state::<BgState>() {
         if let Ok(mut guard) = bg.0.lock() {
             guard.keep_awake = false;
-            apply_system_awake(&mut guard);
+            apply_system_awake(&mut guard, false);
         }
     }
     app.exit(0);
@@ -318,6 +898,7 @@ async fn check_update(app: tauri::AppHandle) -> Result<String, String> {
 
 #[tauri::command]
 fn set_background_prefs(
+    app: tauri::AppHandle,
     state: tauri::State<'_, BgState>,
     keep_in_background: bool,
     keep_awake: bool,
@@ -327,7 +908,8 @@ fn set_background_prefs(
     guard.keep_in_background = keep_in_background;
     guard.keep_awake = keep_awake;
     guard.allow_on_battery = allow_on_battery;
-    apply_system_awake(&mut guard);
+    let playing = current_playing(&app);
+    apply_system_awake(&mut guard, playing);
     Ok(())
 }
 
@@ -404,6 +986,35 @@ window.ytApp = {
   openUrl: function (url) {
     return window.__TAURI__.core.invoke('open_url', { url: url });
   },
+  setRuntimeState: function (surface, playing, perfMode) {
+    return window.__TAURI__.core.invoke('set_runtime_state', {
+      surface: surface,
+      playing: !!playing,
+      perfMode: perfMode
+    });
+  },
+  setPerfMode: function (mode) {
+    return window.__TAURI__.core.invoke('set_perf_mode', { mode: mode });
+  },
+  getSystemMemoryGb: function () {
+    return window.__TAURI__.core.invoke('get_system_memory_gb');
+  },
+  registerLocalMedia: function (videoId, path, folder) {
+    return window.__TAURI__.core.invoke('register_local_media', {
+      videoId: videoId,
+      path: path,
+      folder: folder
+    });
+  },
+  localMediaUrl: function (videoId) {
+    return window.__TAURI__.core.invoke('local_media_url', { videoId: videoId });
+  },
+  findLocalMedia: function (videoId, folder) {
+    return window.__TAURI__.core.invoke('find_local_media', {
+      videoId: videoId,
+      folder: folder
+    });
+  },
   setBackgroundPrefs: function (keepInBackground, keepAwake, allowOnBattery) {
     return window.__TAURI__.core.invoke('set_background_prefs', {
       keepInBackground: !!keepInBackground,
@@ -421,6 +1032,7 @@ fn show_main_window(app: &tauri::AppHandle) {
         let _ = win.set_focus();
         let _ = win.eval("window.__ytExitIsland && window.__ytExitIsland()");
     }
+    apply_runtime(app, Some(Surface::Visible), None, None, Some(false));
 }
 
 fn main() {
@@ -437,6 +1049,15 @@ fn main() {
             #[cfg(target_os = "macos")]
             caffeinate_child: None,
         })))
+        .manage(RuntimeState(Mutex::new(RuntimeInner {
+            surface: Surface::Visible,
+            playing: false,
+            perf_mode: read_perf_mode(None),
+            island_active: false,
+            suspended: false,
+            generation: 0,
+        })))
+        .manage(LocalMediaState(Mutex::new(std::collections::HashMap::new())))
         .manage(Arc::new(DlState {
             queue: Mutex::new(VecDeque::new()),
             running: AtomicBool::new(false),
@@ -459,9 +1080,21 @@ fn main() {
             dl_open_folder,
             dl_tools_ready,
             yt_search,
-            open_url
+            open_url,
+            set_runtime_state,
+            set_perf_mode,
+            get_system_memory_gb,
+            register_local_media,
+            local_media_url,
+            find_local_media
         ])
         .setup(|app| {
+            let perf_mode = read_perf_mode(Some(app.handle()));
+            if let Some(rt) = app.try_state::<RuntimeState>() {
+                if let Ok(mut guard) = rt.0.lock() {
+                    guard.perf_mode = perf_mode.clone();
+                }
+            }
             let url: tauri::Url = APP_URL.parse().expect("APP_URL tidak valid");
             let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                 .title("D-Music")
@@ -475,8 +1108,18 @@ fn main() {
                 .initialization_script(BRIDGE_JS);
             #[cfg(target_os = "windows")]
             {
-                builder = builder
-                    .additional_browser_args("--autoplay-policy=no-user-gesture-required");
+                let mut args = String::from(
+                    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+                     --autoplay-policy=no-user-gesture-required",
+                );
+                if perf_mode == "light" {
+                    args.push_str(" --in-process-gpu --disable-gpu-compositing");
+                }
+                builder = builder.additional_browser_args(&args);
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                let _ = &perf_mode;
             }
             builder.build()?;
 
@@ -493,14 +1136,16 @@ fn main() {
                     "island" => {
                         if let Some(win) = app.get_webview_window("main") {
                             let _ = win.show();
+                            let _ = win.unminimize();
                             let _ = win.eval("window.__ytEnterIsland && window.__ytEnterIsland()");
                         }
+                        apply_runtime(app, Some(Surface::Island), None, None, Some(true));
                     }
                     "quit" => {
                         if let Some(bg) = app.try_state::<BgState>() {
                             if let Ok(mut guard) = bg.0.lock() {
                                 guard.keep_awake = false;
-                                apply_system_awake(&mut guard);
+                                apply_system_awake(&mut guard, false);
                             }
                         }
                         app.exit(0);
@@ -526,6 +1171,28 @@ fn main() {
             Ok(())
         })
         .on_window_event(|win, event| {
+            if let WindowEvent::Resized(_) | WindowEvent::Focused(true) = event {
+                let app = win.app_handle();
+                let minimized = win.is_minimized().unwrap_or(false);
+                let current = app
+                    .try_state::<RuntimeState>()
+                    .and_then(|rt| rt.0.lock().ok().map(|g| (g.surface, g.island_active)));
+                if let Some((surface, island_active)) = current {
+                    if minimized && surface != Surface::Tray {
+                        apply_runtime(app, Some(Surface::Tray), None, None, None);
+                    } else if !minimized
+                        && surface == Surface::Tray
+                        && win.is_visible().unwrap_or(false)
+                    {
+                        let restore = if island_active {
+                            Surface::Island
+                        } else {
+                            Surface::Visible
+                        };
+                        apply_runtime(app, Some(restore), None, None, None);
+                    }
+                }
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let keep_bg = win
                     .app_handle()
@@ -535,10 +1202,17 @@ fn main() {
                 if keep_bg {
                     api.prevent_close();
                     let _ = win.hide();
+                    apply_runtime(
+                        win.app_handle(),
+                        Some(Surface::Tray),
+                        None,
+                        None,
+                        None,
+                    );
                 } else if let Some(bg) = win.app_handle().try_state::<BgState>() {
                     if let Ok(mut guard) = bg.0.lock() {
                         guard.keep_awake = false;
-                        apply_system_awake(&mut guard);
+                        apply_system_awake(&mut guard, false);
                     }
                 }
             }
@@ -554,6 +1228,10 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+fn default_dl_preset() -> String {
+    "medium".to_string()
+}
+
 #[derive(serde::Deserialize, Clone)]
 struct DlItem {
     id: String,
@@ -563,6 +1241,16 @@ struct DlItem {
     format: String, // mp3|m4a|opus|1080|720|480
     folder: String,
     subfolder: Option<String>,
+    #[serde(default = "default_dl_preset")]
+    preset: String,
+}
+
+fn dl_preset(item: &DlItem) -> &'static str {
+    match item.preset.trim().to_lowercase().as_str() {
+        "low" => "low",
+        "high" => "high",
+        _ => "medium",
+    }
 }
 
 struct DlState {
@@ -610,7 +1298,10 @@ fn sanitize_folder(name: &str) -> String {
         .to_string()
 }
 
-fn run_download(app: &tauri::AppHandle, item: &DlItem) -> Result<String, String> {
+fn run_download(
+    app: &tauri::AppHandle,
+    item: &DlItem,
+) -> Result<(String, Option<String>), String> {
     let tools = tools_dir(app).ok_or_else(|| {
         "yt-dlp tidak ditemukan. Pasang ulang aplikasi versi terbaru.".to_string()
     })?;
@@ -627,28 +1318,61 @@ fn run_download(app: &tauri::AppHandle, item: &DlItem) -> Result<String, String>
     cmd.arg("--no-playlist")
         .arg("--newline")
         .arg("--progress")
+        .arg("--no-simulate")
+        .arg("--no-quiet")
+        .arg("--print")
+        .arg("after_move:@@DMFILE@@%(filepath)s")
         .arg("--ffmpeg-location")
         .arg(&tools)
         .arg("-o")
-        .arg(out_dir.join("%(title)s.%(ext)s"));
+        .arg(out_dir.join("%(title)s [%(id)s].%(ext)s"));
+    let preset = dl_preset(item);
     if item.kind == "audio" {
-        cmd.arg("-x")
-            .arg("--audio-format")
-            .arg(&item.format)
-            .arg("--audio-quality")
-            .arg("0")
-            .arg("--embed-metadata")
-            .arg("--embed-thumbnail");
+        let (selector, mp3_quality): (&str, Option<&str>) = match (item.format.as_str(), preset) {
+            ("m4a", "low") => (
+                "ba[ext=m4a][abr<=70]/ba[ext=m4a][abr<=96]/ba[abr<=70]/ba[abr<=96]",
+                None,
+            ),
+            ("m4a", "high") => ("ba[ext=m4a]/ba", None),
+            ("m4a", _) => ("ba[ext=m4a][abr<=130]/ba[abr<=130]", None),
+            ("opus", "low") => (
+                "ba[ext=webm][abr<=70]/ba[ext=webm][abr<=96]/ba[abr<=70]/ba[abr<=96]",
+                None,
+            ),
+            ("opus", "high") => ("ba[ext=webm]/ba", None),
+            ("opus", _) => ("ba[ext=webm][abr<=130]/ba[abr<=130]", None),
+            (_, "low") => ("ba[abr<=70]/ba[abr<=96]/ba", Some("80K")),
+            (_, "high") => ("ba", Some("2")),
+            _ => ("ba[abr<=130]/ba", Some("5")),
+        };
+        cmd.arg("-f").arg(selector).arg("-x").arg("--audio-format").arg(&item.format);
+        if let Some(quality) = mp3_quality {
+            cmd.arg("--audio-quality").arg(quality);
+        }
+        cmd.arg("--embed-metadata").arg("--embed-thumbnail");
     } else {
-        let h = if ["1080", "720", "480"].contains(&item.format.as_str()) {
-            item.format.as_str()
+        let preset_h: u32 = match preset {
+            "low" => 480,
+            "high" => 1080,
+            _ => 720,
+        };
+        let sheet_h: u32 = item.format.parse().unwrap_or(preset_h);
+        let h = sheet_h.min(preset_h);
+        let selector = if preset == "high" {
+            format!(
+                "bv*[height<={h}][ext=mp4][vcodec^=avc1]+ba[ext=m4a]/\
+                 bv*[height<={h}][ext=mp4]+ba[ext=m4a]/\
+                 bv*[height<={h}]+ba/b[height<={h}]"
+            )
         } else {
-            "1080"
+            format!(
+                "bv*[height<={h}][fps<=30][ext=mp4][vcodec^=avc1]+ba[ext=m4a][abr<=128]/\
+                 bv*[height<={h}][fps<=30][ext=mp4]+ba[ext=m4a][abr<=128]/\
+                 bv*[height<={h}][fps<=30]+ba[abr<=128]/b[height<={h}][fps<=30]"
+            )
         };
         cmd.arg("-f")
-            .arg(format!(
-                "bv*[height<={h}][ext=mp4]+ba[ext=m4a]/bv*[height<={h}]+ba/b[height<={h}]"
-            ))
+            .arg(selector)
             .arg("--merge-output-format")
             .arg("mp4")
             .arg("--embed-metadata");
@@ -670,8 +1394,16 @@ fn run_download(app: &tauri::AppHandle, item: &DlItem) -> Result<String, String>
     drop(state);
     let mut last_pct = -1.0f64;
     let mut phase = "download";
+    let mut final_filepath: Option<String> = None;
     if let Some(out) = stdout {
         for line in BufReader::new(out).lines().map_while(Result::ok) {
+            if let Some(pos) = line.find("@@DMFILE@@") {
+                let path = line[pos + "@@DMFILE@@".len()..].trim().to_string();
+                if !path.is_empty() {
+                    final_filepath = Some(path);
+                }
+                continue;
+            }
             if line.contains("[ExtractAudio]") || line.contains("[Merger]") {
                 phase = "convert";
                 dl_emit(
@@ -698,7 +1430,7 @@ fn run_download(app: &tauri::AppHandle, item: &DlItem) -> Result<String, String>
     }
     let status = child.wait().map_err(|e| e.to_string())?;
     if status.success() {
-        Ok(out_dir.to_string_lossy().to_string())
+        Ok((out_dir.to_string_lossy().to_string(), final_filepath))
     } else {
         Err(format!("yt-dlp berhenti dengan kode {:?}", status.code()))
     }
@@ -735,10 +1467,24 @@ fn dl_worker(app: tauri::AppHandle) {
             serde_json::json!({"id": item.id, "status": "downloading", "pct": 0}),
         );
         match run_download(&app, &item) {
-            Ok(dir) => dl_emit(
-                &app,
-                serde_json::json!({"id": item.id, "status": "done", "pct": 100, "folder": dir}),
-            ),
+            Ok((dir, filepath)) => {
+                if let Some(path) = &filepath {
+                    if let Ok(entry) = validate_local_media(&item.video_id, path, &dir) {
+                        register_local_entry(&app, &item.video_id, entry);
+                    }
+                }
+                dl_emit(
+                    &app,
+                    serde_json::json!({
+                        "id": item.id,
+                        "status": "done",
+                        "pct": 100,
+                        "folder": dir,
+                        "filepath": filepath,
+                        "videoId": item.video_id
+                    }),
+                );
+            }
             Err(e) => {
                 let cancelled = state.cancelled.lock().unwrap().remove(&item.id);
                 dl_emit(

@@ -1,0 +1,10 @@
+
+[[permission]]
+identifier = "allow-register-local-media"
+description = "Enables the register_local_media command without any pre-configured scope."
+commands.allow = ["register_local_media"]
+
+[[permission]]
+identifier = "deny-register-local-media"
+description = "Denies the register_local_media command without any pre-configured scope."
+commands.deny = ["register_local_media"]

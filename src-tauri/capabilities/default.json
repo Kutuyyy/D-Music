@@ -29,7 +29,13 @@
     "allow-dl-open-folder",
     "allow-dl-tools-ready",
     "allow-yt-search",
-    "allow-open-url"
+    "allow-open-url",
+    "allow-set-runtime-state",
+    "allow-set-perf-mode",
+    "allow-get-system-memory-gb",
+    "allow-register-local-media",
+    "allow-local-media-url",
+    "allow-find-local-media"
   ],
   "remote": {
     "urls": [

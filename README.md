@@ -78,7 +78,6 @@ yaitu memutar dan menyimpan musikmu dengan nyaman.
 2. Jalankan installer-nya. Instalasi per-user, tidak butuh hak admin.
 3. Selesai. D-Music siap dipakai.
 
-
 Memasang versi baru akan menimpa versi lama di tempat yang sama, dan
 installer akan memberi tahu kalau versi yang terpasang lebih lama, sama,
 atau lebih baru dari yang akan dipasang.

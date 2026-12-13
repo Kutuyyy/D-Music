@@ -1,0 +1,10 @@
+
+[[permission]]
+identifier = "allow-find-local-media"
+description = "Enables the find_local_media command without any pre-configured scope."
+commands.allow = ["find_local_media"]
+
+[[permission]]
+identifier = "deny-find-local-media"
+description = "Denies the find_local_media command without any pre-configured scope."
+commands.deny = ["find_local_media"]

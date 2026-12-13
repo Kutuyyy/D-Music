@@ -171,10 +171,28 @@
           "markdownDescription": "Enables the dl_tools_ready command without any pre-configured scope."
         },
         {
+          "description": "Enables the find_local_media command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-find-local-media",
+          "markdownDescription": "Enables the find_local_media command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_system_memory_gb command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-system-memory-gb",
+          "markdownDescription": "Enables the get_system_memory_gb command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_version command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-version",
           "markdownDescription": "Enables the get_version command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the local_media_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-local-media-url",
+          "markdownDescription": "Enables the local_media_url command without any pre-configured scope."
         },
         {
           "description": "Enables the open_url command without any pre-configured scope.",
@@ -187,6 +205,12 @@
           "type": "string",
           "const": "allow-quit-app",
           "markdownDescription": "Enables the quit_app command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the register_local_media command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-register-local-media",
+          "markdownDescription": "Enables the register_local_media command without any pre-configured scope."
         },
         {
           "description": "Enables the reopen_app command without any pre-configured scope.",
@@ -211,6 +235,18 @@
           "type": "string",
           "const": "allow-set-island-mode",
           "markdownDescription": "Enables the set_island_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_perf_mode command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-perf-mode",
+          "markdownDescription": "Enables the set_perf_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_runtime_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-runtime-state",
+          "markdownDescription": "Enables the set_runtime_state command without any pre-configured scope."
         },
         {
           "description": "Enables the yt_search command without any pre-configured scope.",
@@ -267,10 +303,28 @@
           "markdownDescription": "Denies the dl_tools_ready command without any pre-configured scope."
         },
         {
+          "description": "Denies the find_local_media command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-find-local-media",
+          "markdownDescription": "Denies the find_local_media command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_system_memory_gb command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-system-memory-gb",
+          "markdownDescription": "Denies the get_system_memory_gb command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_version command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-version",
           "markdownDescription": "Denies the get_version command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the local_media_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-local-media-url",
+          "markdownDescription": "Denies the local_media_url command without any pre-configured scope."
         },
         {
           "description": "Denies the open_url command without any pre-configured scope.",
@@ -283,6 +337,12 @@
           "type": "string",
           "const": "deny-quit-app",
           "markdownDescription": "Denies the quit_app command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the register_local_media command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-register-local-media",
+          "markdownDescription": "Denies the register_local_media command without any pre-configured scope."
         },
         {
           "description": "Denies the reopen_app command without any pre-configured scope.",
@@ -307,6 +367,18 @@
           "type": "string",
           "const": "deny-set-island-mode",
           "markdownDescription": "Denies the set_island_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_perf_mode command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-perf-mode",
+          "markdownDescription": "Denies the set_perf_mode command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_runtime_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-runtime-state",
+          "markdownDescription": "Denies the set_runtime_state command without any pre-configured scope."
         },
         {
           "description": "Denies the yt_search command without any pre-configured scope.",

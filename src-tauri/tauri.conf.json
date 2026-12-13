@@ -2,7 +2,13 @@
   "$schema": "https://schema.tauri.app/config/2",
   "app": {
     "windows": [],
-    "withGlobalTauri": true
+    "withGlobalTauri": true,
+    "security": {
+      "assetProtocol": {
+        "enable": true,
+        "scope": []
+      }
+    }
   },
   "build": {
     "frontendDist": "../src"
@@ -31,5 +37,5 @@
   },
   "identifier": "my.id.dimzhub.youtube-ringan",
   "productName": "D-Music",
-  "version": "1.3.7"
+  "version": "1.3.8"
 }

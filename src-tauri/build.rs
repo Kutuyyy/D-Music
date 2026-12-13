@@ -18,6 +18,12 @@ fn main() {
                 "dl_tools_ready",
                 "yt_search",
                 "open_url",
+                "set_runtime_state",
+                "set_perf_mode",
+                "get_system_memory_gb",
+                "register_local_media",
+                "local_media_url",
+                "find_local_media",
             ]),
         ),
     )

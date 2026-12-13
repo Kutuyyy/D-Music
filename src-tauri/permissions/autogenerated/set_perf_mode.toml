@@ -1,0 +1,10 @@
+
+[[permission]]
+identifier = "allow-set-perf-mode"
+description = "Enables the set_perf_mode command without any pre-configured scope."
+commands.allow = ["set_perf_mode"]
+
+[[permission]]
+identifier = "deny-set-perf-mode"
+description = "Denies the set_perf_mode command without any pre-configured scope."
+commands.deny = ["set_perf_mode"]
