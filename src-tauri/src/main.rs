@@ -5,7 +5,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
-const APP_URL: &str = "https://demo-yt-music.febry-game99.workers.dev/?app=1";
+const APP_URL: &str = "https://music.dimzhub.my.id/?app=1";
 
 struct SavedBounds {
     pos: Option<PhysicalPosition<i32>>,

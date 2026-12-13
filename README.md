@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="src-tauri/icons/icon.png" alt="D-Music" width="220">
+
 # D-Music
 
 **Pemutar musik dan video YouTube yang ringan untuk Windows, dengan downloader bawaan.**
@@ -10,7 +12,7 @@ langsung dari satu jendela kecil yang selalu siap di atas aplikasi lain.
 [![Release](https://img.shields.io/github/v/release/Kutuyyy/D-Music?style=flat-square)](https://github.com/Kutuyyy/D-Music/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-blue?style=flat-square)](#instalasi)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%20%2B%20Rust-orange?style=flat-square)](https://tauri.app)
-[![License](https://img.shields.io/badge/license-shell%20terbuka%2C%20UI%20proprietary-lightgrey?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 
 [Unduh versi terbaru](https://github.com/Kutuyyy/D-Music/releases/latest) ·
 [Laporkan bug](https://github.com/Kutuyyy/D-Music/issues) ·
@@ -133,18 +135,9 @@ D-Music gratis dan open source. Kalau aplikasi ini menemani harimu dan
 kamu ingin mendukung pengembangannya, kamu bisa donasi lewat
 [Saweria](https://saweria.co/dimzhub). Terima kasih banyak.
 
-## Kode sumber dan UI
-
-Repo ini berisi shell desktop D-Music (Rust/Tauri), installer, dan
-workflow rilis, yang terbuka untuk diperiksa. Antarmuka D-Music bersifat
-proprietary, tidak disertakan di repo ini, dan dimuat aplikasi dari server
-resmi D-Music. Aset gambar bawaan aplikasi juga tidak disertakan.
-Membangun shell dari repo ini tidak menghasilkan salinan D-Music yang utuh
-tanpa server resmi tersebut.
-
 ## Lisensi
 
-Lihat [LICENSE](LICENSE) untuk ketentuan shell dan UI.
+[MIT](LICENSE). yt-dlp dan ffmpeg adalah proyek open source dengan
 lisensinya masing-masing.
 
 D-Music adalah proyek independen dan tidak berafiliasi dengan YouTube
