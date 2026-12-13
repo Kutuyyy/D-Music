@@ -189,6 +189,12 @@
           "markdownDescription": "Enables the quit_app command without any pre-configured scope."
         },
         {
+          "description": "Enables the reopen_app command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reopen-app",
+          "markdownDescription": "Enables the reopen_app command without any pre-configured scope."
+        },
+        {
           "description": "Enables the resize_island command without any pre-configured scope.",
           "type": "string",
           "const": "allow-resize-island",
@@ -277,6 +283,12 @@
           "type": "string",
           "const": "deny-quit-app",
           "markdownDescription": "Denies the quit_app command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reopen_app command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reopen-app",
+          "markdownDescription": "Denies the reopen_app command without any pre-configured scope."
         },
         {
           "description": "Denies the resize_island command without any pre-configured scope.",

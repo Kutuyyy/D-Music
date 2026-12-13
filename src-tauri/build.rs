@@ -9,6 +9,7 @@ fn main() {
                 "check_update",
             "check_update_available",
                 "quit_app",
+                "reopen_app",
                 "dl_enqueue",
                 "dl_cancel",
                 "dl_default_folder",

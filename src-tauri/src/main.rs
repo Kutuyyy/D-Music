@@ -201,6 +201,14 @@ fn quit_app(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
+fn reopen_app(app: tauri::AppHandle) {
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = std::process::Command::new(exe).spawn();
+    }
+    app.exit(0);
+}
+
+#[tauri::command]
 fn get_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
@@ -369,6 +377,9 @@ window.ytApp = {
   quitApp: function () {
     return window.__TAURI__.core.invoke('quit_app');
   },
+  reopenApp: function () {
+    return window.__TAURI__.core.invoke('reopen_app');
+  },
   dlEnqueue: function (items) {
     return window.__TAURI__.core.invoke('dl_enqueue', { items: items });
   },
@@ -440,6 +451,7 @@ fn main() {
             check_update,
             check_update_available,
             quit_app,
+            reopen_app,
             dl_enqueue,
             dl_cancel,
             dl_default_folder,

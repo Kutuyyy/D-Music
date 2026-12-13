@@ -21,6 +21,7 @@
     "allow-check-update",
     "allow-check-update-available",
     "allow-quit-app",
+    "allow-reopen-app",
     "allow-dl-enqueue",
     "allow-dl-cancel",
     "allow-dl-default-folder",
