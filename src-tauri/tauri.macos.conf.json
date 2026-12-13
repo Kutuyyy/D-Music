@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "../tools/yt-dlp": "tools/yt-dlp",
+      "../tools/ffmpeg": "tools/ffmpeg"
+    }
+  }
+}

@@ -17,10 +17,13 @@
     "active": true,
     "icon": [
       "icons/icon.png",
-      "icons/icon.ico"
+      "icons/icon.ico",
+      "icons/icon.icns"
     ],
     "targets": [
-      "nsis"
+      "nsis",
+      "app",
+      "dmg"
     ],
     "windows": {
       "nsis": {
@@ -30,12 +33,12 @@
         "type": "downloadBootstrapper"
       }
     },
-    "resources": {
-      "../tools/yt-dlp.exe": "tools/yt-dlp.exe",
-      "../tools/ffmpeg.exe": "tools/ffmpeg.exe"
+    "macOS": {
+      "minimumSystemVersion": "10.15",
+      "signingIdentity": null
     }
   },
   "identifier": "my.id.dimzhub.youtube-ringan",
   "productName": "D-Music",
-  "version": "1.3.10"
+  "version": "1.4.0"
 }

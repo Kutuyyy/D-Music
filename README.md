@@ -4,13 +4,13 @@
 
 # D-Music
 
-**Pemutar musik dan video YouTube yang ringan untuk Windows, dengan downloader bawaan.**
+**Pemutar musik dan video YouTube yang ringan untuk Windows dan macOS, dengan downloader bawaan.**
 
 Dengarkan musik, tonton video, kelola playlist, dan unduh lagu favoritmu
 langsung dari satu jendela kecil yang selalu siap di atas aplikasi lain.
 
 [![Release](https://img.shields.io/github/v/release/Kutuyyy/D-Music?style=flat-square)](https://github.com/Kutuyyy/D-Music/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-blue?style=flat-square)](#instalasi)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%2B%20macOS-blue?style=flat-square)](#instalasi)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%20%2B%20Rust-orange?style=flat-square)](https://tauri.app)
 [![License](https://img.shields.io/badge/license-shell%20terbuka%20%2F%20UI%20proprietary-green?style=flat-square)](LICENSE)
 
@@ -30,8 +30,8 @@ jalan lain: aplikasi desktop kecil berbasis Rust yang fokus pada satu hal,
 yaitu memutar dan menyimpan musikmu dengan nyaman.
 
 - **Ringan.** Shell Rust/Tauri hanya beberapa megabyte. Tidak membawa
-  Chromium sendiri seperti aplikasi Electron, karena memakai WebView2
-  bawaan Windows.
+  Chromium sendiri seperti aplikasi Electron, karena memakai WebView
+  bawaan sistem (WebView2 di Windows, WKWebView di macOS).
 - **Selalu di atas.** Jendela frameless yang bisa melayang di atas aplikasi
   lain, lengkap dengan Dynamic Island untuk kontrol cepat.
 - **Downloader bawaan.** yt-dlp dan ffmpeg sudah termasuk, jadi lagu dan
@@ -78,7 +78,6 @@ yaitu memutar dan menyimpan musikmu dengan nyaman.
 2. Jalankan installer-nya. Instalasi per-user, tidak butuh hak admin.
 3. Selesai. D-Music siap dipakai.
 
-
 Memasang versi baru akan menimpa versi lama di tempat yang sama, dan
 installer akan memberi tahu kalau versi yang terpasang lebih lama, sama,
 atau lebih baru dari yang akan dipasang.
@@ -90,6 +89,18 @@ jangan dipisah, isinya yt-dlp dan ffmpeg untuk fitur downloader.
 D-Music membutuhkan Microsoft Edge WebView2 Runtime, yang sudah bawaan
 Windows 11 dan sebagian besar Windows 10 yang terupdate. Kalau belum ada,
 installer akan menawarkannya.
+
+### macOS
+
+1. Unduh `D-Music-x.y.z_universal.dmg` dari halaman
+   [Releases](https://github.com/Kutuyyy/D-Music/releases/latest).
+   Satu DMG untuk Mac Intel dan Apple Silicon.
+2. Buka DMG-nya, seret D-Music ke folder Applications.
+3. Pertama kali membuka, klik kanan ikon D-Music lalu pilih **Open**,
+   dan konfirmasi sekali lagi. Langkah ini perlu karena aplikasi belum
+   dinotarisasi Apple; sesudah itu D-Music terbuka seperti biasa.
+   Ikon D-Music juga tinggal di menu bar untuk membuka jendela,
+   Dynamic Island, dan Quit.
 
 ## Cara pakai singkat
 
@@ -126,8 +137,8 @@ npm install -g @tauri-apps/cli
 cargo tauri build
 ```
 
-Workflow GitHub Actions di repo ini membangun installer Windows secara
-otomatis setiap ada tag versi baru.
+Workflow GitHub Actions di repo ini membangun installer Windows dan
+DMG macOS universal secara otomatis setiap ada tag versi baru.
 
 ## Donate
 

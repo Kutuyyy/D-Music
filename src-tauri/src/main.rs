@@ -5,7 +5,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
-const APP_URL: &str = "https://music.dimzhub.my.id/?app=1";
+const APP_URL: &str = "https://music.dimzhub.my.id/app";
 
 struct SavedBounds {
     pos: Option<PhysicalPosition<i32>>,
@@ -480,7 +480,19 @@ async fn get_system_memory_gb() -> f64 {
     {
         win_power::total_memory_gb()
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(out) = std::process::Command::new("sysctl")
+            .args(["-n", "hw.memsize"])
+            .output()
+        {
+            if let Ok(bytes) = String::from_utf8_lossy(&out.stdout).trim().parse::<f64>() {
+                return bytes / 1_073_741_824.0;
+            }
+        }
+        0.0
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         if let Ok(info) = std::fs::read_to_string("/proc/meminfo") {
             for line in info.lines() {
@@ -782,6 +794,18 @@ fn quit_app(app: tauri::AppHandle) {
 
 #[tauri::command]
 fn reopen_app(app: tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(bundle) = exe.ancestors().nth(3) {
+                let _ = std::process::Command::new("open")
+                    .args(["-n"])
+                    .arg(bundle)
+                    .spawn();
+            }
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
     if let Ok(exe) = std::env::current_exe() {
         let _ = std::process::Command::new(exe).spawn();
     }
@@ -848,6 +872,17 @@ async fn check_update(app: tauri::AppHandle) -> Result<String, String> {
             return Ok(None);
         }
         let assets = body["assets"].as_array().cloned().unwrap_or_default();
+        #[cfg(target_os = "macos")]
+        let asset = assets
+            .iter()
+            .find(|a| {
+                a["name"]
+                    .as_str()
+                    .map(|n| n.to_lowercase().ends_with(".dmg"))
+                    .unwrap_or(false)
+            })
+            .ok_or_else(|| "DMG macOS tidak ditemukan di rilis terbaru".to_string())?;
+        #[cfg(not(target_os = "macos"))]
         let asset = assets
             .iter()
             .find(|a| {
@@ -878,11 +913,23 @@ async fn check_update(app: tauri::AppHandle) -> Result<String, String> {
             .limit(200 * 1024 * 1024)
             .read_to_vec()
             .map_err(|e| e.to_string())?;
-        let path = std::env::temp_dir().join("D-Music-Setup.exe");
-        std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
-        std::process::Command::new(&path)
-            .spawn()
-            .map_err(|e| e.to_string())?;
+        #[cfg(target_os = "macos")]
+        {
+            let path = std::env::temp_dir().join("D-Music.dmg");
+            std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
+            std::process::Command::new("open")
+                .arg(&path)
+                .spawn()
+                .map_err(|e| e.to_string())?;
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let path = std::env::temp_dir().join("D-Music-Setup.exe");
+            std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
+            std::process::Command::new(&path)
+                .spawn()
+                .map_err(|e| e.to_string())?;
+        }
         Ok(Some(tag))
     })
     .await
@@ -1130,6 +1177,7 @@ fn main() {
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&tray_menu)
+                .show_menu_on_left_click(cfg!(target_os = "macos"))
                 .tooltip("D-Music")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "open" => show_main_window(app),
@@ -1217,8 +1265,16 @@ fn main() {
                 }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("gagal menjalankan YouTube Ringan");
+        .build(tauri::generate_context!())
+        .expect("gagal menjalankan D-Music")
+        .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                show_main_window(app);
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, event);
+        });
 }
 
 use std::collections::VecDeque;
@@ -1270,12 +1326,19 @@ fn dl_emit(app: &tauri::AppHandle, payload: serde_json::Value) {
     }
 }
 
+#[cfg(target_os = "windows")]
+const YT_DLP_NAME: &str = "yt-dlp.exe";
+#[cfg(not(target_os = "windows"))]
+const YT_DLP_NAME: &str = "yt-dlp";
+
 fn tools_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
             candidates.push(dir.join("tools"));
             candidates.push(dir.to_path_buf());
+            candidates.push(dir.join("../Resources/tools"));
+            candidates.push(dir.join("../Resources"));
         }
     }
     if let Ok(res) = app.path().resource_dir() {
@@ -1287,7 +1350,7 @@ fn tools_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
     }
     candidates
         .into_iter()
-        .find(|p| p.join("yt-dlp.exe").exists())
+        .find(|p| p.join(YT_DLP_NAME).exists())
 }
 
 fn sanitize_folder(name: &str) -> String {
@@ -1314,7 +1377,7 @@ fn run_download(
     }
     std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
     let url = format!("https://www.youtube.com/watch?v={}", item.video_id);
-    let mut cmd = Command::new(tools.join("yt-dlp.exe"));
+    let mut cmd = Command::new(tools.join(YT_DLP_NAME));
     cmd.arg("--no-playlist")
         .arg("--newline")
         .arg("--progress")
@@ -1540,6 +1603,10 @@ fn dl_cancel(state: tauri::State<'_, Arc<DlState>>, id: String) -> Result<(), St
             .creation_flags(0x0800_0000)
             .output();
     }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = Command::new("pkill").args(["-x", "yt-dlp"]).output();
+    }
     Ok(())
 }
 
@@ -1552,7 +1619,14 @@ fn dl_default_folder() -> String {
             .to_string_lossy()
             .to_string();
     }
-    "Downloads\\D-Music".to_string()
+    if let Ok(home) = std::env::var("HOME") {
+        return PathBuf::from(home)
+            .join("Downloads")
+            .join("D-Music")
+            .to_string_lossy()
+            .to_string();
+    }
+    "Downloads/D-Music".to_string()
 }
 
 #[tauri::command]
@@ -1576,7 +1650,21 @@ fn dl_pick_folder() -> Option<String> {
             Some(path)
         }
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        let script = "POSIX path of (choose folder with prompt \"Pilih folder download D-Music\")";
+        let out = Command::new("osascript")
+            .args(["-e", script])
+            .output()
+            .ok()?;
+        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if path.is_empty() {
+            None
+        } else {
+            Some(path.trim_end_matches('/').to_string())
+        }
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         None
     }
@@ -1588,6 +1676,13 @@ fn dl_open_folder(path: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         Command::new("explorer")
+            .arg(&path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
             .arg(&path)
             .spawn()
             .map_err(|e| e.to_string())?;
@@ -1697,6 +1792,13 @@ fn open_url(url: String) -> Result<(), String> {
         Command::new("cmd")
             .args(["/C", "start", "", &url])
             .creation_flags(0x0800_0000)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(&url)
             .spawn()
             .map_err(|e| e.to_string())?;
     }
