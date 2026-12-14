@@ -176,6 +176,8 @@ fn center_top_on_monitor(win: &tauri::WebviewWindow, logical_w: f64, top_margin_
     }
 }
 
+
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Surface {
     Visible,
@@ -530,6 +532,7 @@ async fn get_system_memory_gb() -> f64 {
     }
 }
 
+
 struct LocalEntry {
     path: PathBuf,
     folder: PathBuf,
@@ -740,6 +743,7 @@ async fn find_local_media(
     register_local_entry(&app, &video_id, entry);
     Some(display)
 }
+
 
 #[cfg(windows)]
 extern "system" fn nc_suppress_proc(
@@ -1269,6 +1273,7 @@ async fn set_island_mode(
         let target_w = restore_width.unwrap_or(guard.width).max(760.0);
         let target_h = restore_height.unwrap_or(guard.height).max(560.0);
         let _ = win.set_min_size(Some(LogicalSize::new(520.0, 420.0)));
+        let _ = win.set_always_on_top(false);
         let _ = win.set_size(LogicalSize::new(target_w, target_h));
         if let Some(pos) = guard.pos.take() {
             let _ = win.set_position(pos);
@@ -1362,6 +1367,7 @@ fn parse_semver(v: &str) -> (u64, u64, u64) {
         parts.next().unwrap_or(0),
     )
 }
+
 
 #[tauri::command]
 async fn check_update_available() -> Result<String, String> {
@@ -1635,6 +1641,8 @@ window.ytApp = {
 })();
 "#;
 
+
+
 fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
@@ -1757,7 +1765,7 @@ fn deliver_playlist_code(app: &tauri::AppHandle, code: String) {
                  }}\
                  if(document.readyState==='complete'){{\
                    window.__dmDeepLinkHandledCode=c;\
-                   location.href='https:
+                   location.href='https://music.dimzhub.my.id/app?playlist='+encodeURIComponent(c);\
                  }}}})()"
             );
             let _ = win.eval(&js);
@@ -1894,7 +1902,7 @@ fn main() {
                 .min_inner_size(520.0, 420.0)
                 .decorations(false)
                 .transparent(true)
-                .always_on_top(true)
+                .always_on_top(false)
                 .resizable(true)
                 .shadow(false)
                 .on_navigation(|url| {
@@ -2074,8 +2082,8 @@ struct DlItem {
     id: String,
     video_id: String,
     title: String,
-    kind: String,
-    format: String,
+    kind: String,   // "audio" | "video"
+    format: String, // mp3|m4a|opus|1080|720|480
     folder: String,
     subfolder: Option<String>,
     #[serde(default = "default_dl_preset")]
@@ -2255,7 +2263,7 @@ fn run_download(
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
     let stdout = child.stdout.take();

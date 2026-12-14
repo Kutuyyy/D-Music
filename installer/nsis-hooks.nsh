@@ -1,4 +1,8 @@
+; Hook NSIS bundler Tauri: folder install D-Music, migrasi folder lama
+; YouTube Ringan, dan registrasi deep link d-music://.
 !macro NSIS_HOOK_PREINSTALL
+  ; Tutup aplikasi + yt-dlp/ffmpeg lama yang mengunci file, terarah path
+  ; folder instalasi saja agar ffmpeg pengguna lain tidak ikut mati.
   StrCpy $R8 0
   dm_unlock_loop:
     nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Name 'D-Music','YouTube Ringan','youtube-ringan','yt-dlp','ffmpeg' -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and ($$_.Path -like ($$env:LOCALAPPDATA + '\Programs\D-Music\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\Programs\YouTube Ringan\*')) } | Stop-Process -Force -ErrorAction SilentlyContinue"`

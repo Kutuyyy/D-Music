@@ -36,6 +36,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force tools | Out-Null
+          # yt-dlp dipin versi + diverifikasi SHA-256 dari rilis resminya.
           $ytdlpVer = "2026.12.12"
           Invoke-WebRequest "https://github.com/yt-dlp/yt-dlp/releases/download/$ytdlpVer/yt-dlp.exe" -OutFile tools/yt-dlp.exe
           Invoke-WebRequest "https://github.com/yt-dlp/yt-dlp/releases/download/$ytdlpVer/SHA2-256SUMS" -OutFile SHA2-256SUMS
@@ -65,6 +66,8 @@ jobs:
             D-Music.exe
           if-no-files-found: error
 
+      # Rilis GitHub: sumber auto-update di dalam aplikasi.
+      # Nama asset installer wajib mengandung "Setup" agar updater menemukannya.
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
@@ -99,6 +102,7 @@ jobs:
       - name: Unduh yt-dlp + ffmpeg macOS universal (downloader)
         run: |
           mkdir -p tools
+          # yt-dlp dipin versi + diverifikasi SHA-256 dari rilis resminya.
           YTDLP_VER="2026.12.12"
           curl -fL --retry 3 -o tools/yt-dlp "https://github.com/yt-dlp/yt-dlp/releases/download/$YTDLP_VER/yt-dlp_macos"
           curl -fL --retry 3 -o SHA2-256SUMS "https://github.com/yt-dlp/yt-dlp/releases/download/$YTDLP_VER/SHA2-256SUMS"
@@ -121,6 +125,9 @@ jobs:
       - name: Build aplikasi macOS universal
         run: tauri build --target universal-apple-darwin --bundles app
 
+      # Ad-hoc code signing gratis: tanpa ini Apple Silicon bisa menolak
+      # aplikasi sebagai rusak. Tools di dalam .app ditandatangani dulu,
+      # baru bundle-nya, sebelum DMG dibuat.
       - name: Ad-hoc sign D-Music.app
         run: |
           set -e
@@ -155,6 +162,7 @@ jobs:
             D-Music_*_universal.app.zip
           if-no-files-found: error
 
+      # Belum dinotarisasi Apple: pengguna klik kanan > Open saat pertama kali.
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
@@ -183,6 +191,10 @@ jobs:
             echo "SIGNPATH_API_TOKEN belum diisi, signing dilewati."
           fi
 
+      # Placeholder sesudah diterima SignPath Foundation:
+      # secret SIGNPATH_API_TOKEN, variabel SIGNPATH_ORGANIZATION_ID,
+      # SIGNPATH_PROJECT_SLUG, SIGNPATH_SIGNING_POLICY_SLUG, dan opsional
+      # SIGNPATH_ARTIFACT_CONFIGURATION_SLUG.
       - name: Submit signing request ke SignPath
         if: steps.check.outputs.enabled == 'true'
         uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
