@@ -4,7 +4,7 @@
 
 # D-Music
 
-**Pemutar musik dan video YouTube yang ringan untuk Windows dan macOS,
+**Pemutar musik dan video YouTube yang ringan untuk Windows, macOS dan Linux,
 dengan downloader bawaan.**
 
 Dengarkan musik, tonton video, kelola playlist, dan unduh lagu favoritmu
@@ -12,7 +12,7 @@ langsung dari satu jendela kecil yang selalu siap di atas aplikasi lain.
 
 [![Release](https://img.shields.io/github/v/release/Kutuyyy/D-Music?style=flat-square)](https://github.com/Kutuyyy/D-Music/releases)
 [![Downloads](https://img.shields.io/github/downloads/Kutuyyy/D-Music/total?style=flat-square)](https://github.com/Kutuyyy/D-Music/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%2B%20macOS-blue?style=flat-square)](#instalasi)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%2B%20macOS%20%2B%20Linux-blue?style=flat-square)](#instalasi)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%20%2B%20Rust-orange?style=flat-square)](https://tauri.app)
 [![License](https://img.shields.io/badge/license-MIT%20(shell)%20%2F%20UI%20proprietary-green?style=flat-square)](LICENSE)
 
@@ -43,7 +43,7 @@ yaitu memutar dan menyimpan musikmu dengan nyaman.
 
 - **Ringan.** Shell Rust/Tauri hanya beberapa megabyte. Tidak membawa
   Chromium sendiri seperti aplikasi Electron, karena memakai WebView
-  bawaan sistem (WebView2 di Windows, WKWebView di macOS). Ada mode
+  bawaan sistem (WebView2 di Windows, WKWebView di macOS, WebKitGTK di Linux). Ada mode
   performa Light, Normal, dan High untuk menyesuaikan pemakaian RAM.
 - **Selalu di atas.** Jendela frameless yang bisa melayang di atas aplikasi
   lain, lengkap dengan Dynamic Island untuk kontrol cepat.
@@ -159,6 +159,22 @@ installer akan menawarkannya.
 
 ![Panduan membuka D-Music di macOS](docs/panduan-mac-d-music.png)
 
+### Linux
+
+Dua build tersedia di halaman
+[Releases](https://github.com/Kutuyyy/D-Music/releases/latest):
+
+- **AppImage** (semua distro, tanpa install): unduh
+  `D-Music_<versi>_amd64.AppImage`, beri izin eksekusi
+  (`chmod +x D-Music_*.AppImage`), lalu jalankan.
+- **.deb** (Debian/Ubuntu): unduh `D-Music_<versi>_amd64.deb` dan
+  pasang dengan `sudo apt install ./D-Music_<versi>_amd64.deb`.
+  Dependensinya WebKitGTK 4.1, GTK 3 dan libayatana-appindicator,
+  ditarik otomatis oleh apt.
+
+System tray butuh host AppIndicator/StatusNotifier (bawaan KDE dan
+kebanyakan desktop; di GNOME pasang ekstensi AppIndicator).
+
 Tidak mau install? [Web App](https://d-music.cv/?app=1) bisa
 langsung dipakai dari browser.
 
@@ -199,8 +215,9 @@ npm install -g @tauri-apps/cli
 cargo tauri build
 ```
 
-Workflow GitHub Actions di repo ini membangun installer Windows dan
-DMG macOS universal secara otomatis setiap ada tag versi baru.
+Workflow GitHub Actions di repo ini membangun installer Windows,
+DMG macOS universal dan AppImage/.deb Linux secara otomatis setiap
+ada tag versi baru.
 
 ## Donate
 

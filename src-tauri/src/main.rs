@@ -41,7 +41,7 @@ struct BgPrefs {
     keep_in_background: bool,
     keep_awake: bool,
     allow_on_battery: bool,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     caffeinate_child: Option<std::process::Child>,
 }
 
@@ -153,7 +153,31 @@ fn apply_system_awake(prefs: &mut BgPrefs, playing: bool) {
             }
         }
     }
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    {
+        if let Some(mut child) = prefs.caffeinate_child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        if active {
+            let what = if prefs.allow_on_battery {
+                "--what=sleep:idle"
+            } else {
+                "--what=idle"
+            };
+            let mut cmd = std::process::Command::new("systemd-inhibit");
+            cmd.args([
+                what,
+                "--who=D-Music",
+                "--why=Musik sedang berputar",
+                "--mode=block",
+            ]);
+            if let Ok(child) = cmd.args(["sleep", "infinity"]).spawn() {
+                prefs.caffeinate_child = Some(child);
+            }
+        }
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
     {
         let _ = (prefs, active);
     }
@@ -1410,7 +1434,9 @@ async fn check_update(app: tauri::AppHandle) -> Result<String, String> {
         let version = tag.trim_start_matches('v');
         #[cfg(target_os = "macos")]
         let wanted = format!("D-Music_{version}_universal.dmg");
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "linux")]
+        let wanted = format!("D-Music_{version}_amd64.AppImage");
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         let wanted = format!("D-Music_{version}_x64-setup.exe");
         let asset = assets
             .iter()
@@ -1462,7 +1488,18 @@ async fn check_update(app: tauri::AppHandle) -> Result<String, String> {
                 .spawn()
                 .map_err(|e| e.to_string())?;
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let path = update_dir.join(format!("D-Music_{version}_amd64.AppImage"));
+            std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+                .map_err(|e| e.to_string())?;
+            std::process::Command::new(&path)
+                .spawn()
+                .map_err(|e| e.to_string())?;
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         {
             let path = update_dir.join("D-Music-Setup.exe");
             std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
@@ -1820,7 +1857,7 @@ fn main() {
             keep_in_background: true,
             keep_awake: false,
             allow_on_battery: false,
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             caffeinate_child: None,
         })))
         .manage(RuntimeState(Mutex::new(RuntimeInner {
@@ -1941,7 +1978,7 @@ fn main() {
 
             let mut tray_builder = TrayIconBuilder::new()
                 .menu(&tray_menu)
-                .show_menu_on_left_click(cfg!(target_os = "macos"))
+                .show_menu_on_left_click(cfg!(any(target_os = "macos", target_os = "linux")))
                 .tooltip("D-Music")
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "open" => show_main_window(app),
@@ -2129,6 +2166,8 @@ fn tools_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
             candidates.push(dir.to_path_buf());
             candidates.push(dir.join("../Resources/tools"));
             candidates.push(dir.join("../Resources"));
+            candidates.push(dir.join("../lib/D-Music/tools"));
+            candidates.push(dir.join("../lib/D-Music"));
         }
     }
     if let Ok(res) = app.path().resource_dir() {
@@ -2499,7 +2538,7 @@ fn dl_cancel(state: tauri::State<'_, Arc<DlState>>, id: String) -> Result<(), St
                     .creation_flags(0x0800_0000)
                     .output();
             }
-            #[cfg(target_os = "macos")]
+            #[cfg(not(target_os = "windows"))]
             {
                 let _ = Command::new("kill")
                     .args(["-TERM", &pid.to_string()])
@@ -2512,6 +2551,27 @@ fn dl_cancel(state: tauri::State<'_, Arc<DlState>>, id: String) -> Result<(), St
 
 #[tauri::command]
 fn dl_default_folder() -> String {
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            let cfg = PathBuf::from(&home).join(".config/user-dirs.dirs");
+            if let Ok(text) = std::fs::read_to_string(&cfg) {
+                for line in text.lines() {
+                    if let Some(rest) = line.trim().strip_prefix("XDG_DOWNLOAD_DIR=") {
+                        let raw = rest.trim().trim_matches('"');
+                        let expanded = raw.replace("$HOME", &home);
+                        if expanded.starts_with('/') {
+                            return PathBuf::from(expanded)
+                                .join("D-Music")
+                                .to_string_lossy()
+                                .to_string();
+                        }
+                    }
+                }
+            }
+        }
+    }
+    #[cfg(target_os = "windows")]
     if let Ok(profile) = std::env::var("USERPROFILE") {
         return PathBuf::from(profile)
             .join("Downloads")
@@ -2564,7 +2624,25 @@ fn dl_pick_folder() -> Option<String> {
             Some(path.trim_end_matches('/').to_string())
         }
     }
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    #[cfg(target_os = "linux")]
+    {
+        for (prog, args) in [
+            ("zenity", vec!["--file-selection", "--directory", "--title=Pilih folder download D-Music"]),
+            ("kdialog", vec!["--getexistingdirectory", ".", "--title", "Pilih folder download D-Music"]),
+        ] {
+            if let Ok(out) = Command::new(prog).args(&args).output() {
+                if out.status.success() {
+                    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                    if !path.is_empty() {
+                        return Some(path);
+                    }
+                    return None;
+                }
+            }
+        }
+        None
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
     {
         None
     }
@@ -2591,6 +2669,13 @@ fn dl_open_folder(path: String) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         Command::new("open")
+            .arg(&path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        Command::new("xdg-open")
             .arg(&path)
             .spawn()
             .map_err(|e| e.to_string())?;
@@ -2725,6 +2810,13 @@ fn open_url(url: String) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
         Command::new("open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        Command::new("xdg-open")
             .arg(&url)
             .spawn()
             .map_err(|e| e.to_string())?;

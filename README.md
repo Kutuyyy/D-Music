@@ -4,7 +4,7 @@
 
 # D-Music
 
-**A lightweight YouTube music and video player for Windows and macOS,
+**A lightweight YouTube music and video player for Windows, macOS and Linux,
 with a built-in downloader.**
 
 Listen to music, watch videos, manage playlists, and download your
@@ -13,7 +13,7 @@ other apps.
 
 [![Release](https://img.shields.io/github/v/release/Kutuyyy/D-Music?style=flat-square)](https://github.com/Kutuyyy/D-Music/releases)
 [![Downloads](https://img.shields.io/github/downloads/Kutuyyy/D-Music/total?style=flat-square)](https://github.com/Kutuyyy/D-Music/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%2B%20macOS-blue?style=flat-square)](#installation)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%2B%20macOS%20%2B%20Linux-blue?style=flat-square)](#installation)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%20%2B%20Rust-orange?style=flat-square)](https://tauri.app)
 [![License](https://img.shields.io/badge/license-MIT%20(shell)%20%2F%20UI%20proprietary-green?style=flat-square)](LICENSE)
 
@@ -44,7 +44,7 @@ your music comfortably.
 
 - **Lightweight.** The Rust/Tauri shell is only a few megabytes. It does
   not bundle its own Chromium like Electron apps, because it uses the
-  system WebView (WebView2 on Windows, WKWebView on macOS). Light,
+  system WebView (WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux). Light,
   Normal, and High performance modes let you tune RAM usage.
 - **Always on top.** A frameless window that floats above other apps,
   with a Dynamic Island for quick controls.
@@ -158,6 +158,22 @@ the installer will offer it.
 
 ![Opening D-Music on macOS](docs/panduan-mac-d-music.png)
 
+### Linux
+
+Two builds are on the
+[Releases](https://github.com/Kutuyyy/D-Music/releases/latest) page:
+
+- **AppImage** (any distro, no install): download
+  `D-Music_<version>_amd64.AppImage`, make it executable
+  (`chmod +x D-Music_*.AppImage`), then run it.
+- **.deb** (Debian/Ubuntu): download `D-Music_<version>_amd64.deb` and
+  install it with `sudo apt install ./D-Music_<version>_amd64.deb`.
+  It depends on WebKitGTK 4.1, GTK 3 and libayatana-appindicator,
+  which apt pulls in automatically.
+
+The system tray needs an AppIndicator/StatusNotifier host (built into
+KDE and most desktops; on GNOME install the AppIndicator extension).
+
 Don't want to install? The [Web App](https://d-music.cv/?app=1) runs
 right in your browser.
 
@@ -199,7 +215,8 @@ cargo tauri build
 ```
 
 The GitHub Actions workflow in this repository builds the Windows
-installer and the universal macOS DMG automatically on every version tag.
+installer, the universal macOS DMG and the Linux AppImage/.deb
+automatically on every version tag.
 
 ## Donate
 
