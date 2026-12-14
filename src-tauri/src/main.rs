@@ -155,8 +155,6 @@ fn center_top_on_monitor(win: &tauri::WebviewWindow, logical_w: f64, top_margin_
     }
 }
 
-
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Surface {
     Visible,
@@ -511,7 +509,6 @@ async fn get_system_memory_gb() -> f64 {
     }
 }
 
-
 struct LocalEntry {
     path: PathBuf,
     folder: PathBuf,
@@ -634,7 +631,7 @@ async fn local_media_url(app: tauri::AppHandle, video_id: String) -> Option<Stri
     win.convert_file_src(&entry.path, None).ok()
 }
 
-fn scan_local_media(folder: &std::path::Path, video_id: &str) -> Option<PathBuf> {
+fn scan_local_media(folder: &std::path::Path, video_id: &str, kind: Option<&str>) -> Option<PathBuf> {
     let needle = format!("[{video_id}]");
     let mut matches: Vec<PathBuf> = Vec::new();
     let mut stack: Vec<(PathBuf, usize)> = vec![(folder.to_path_buf(), 0)];
@@ -658,6 +655,17 @@ fn scan_local_media(folder: &std::path::Path, video_id: &str) -> Option<PathBuf>
                 }
             } else if file_type.is_file()
                 && media_extension_ok(&path)
+                && kind
+                    .map(|k| {
+                        let ext = path
+                            .extension()
+                            .and_then(|e| e.to_str())
+                            .unwrap_or("")
+                            .to_lowercase();
+                        let is_video = matches!(ext.as_str(), "mp4" | "webm");
+                        (k == "video") == is_video
+                    })
+                    .unwrap_or(true)
                 && path
                     .file_name()
                     .and_then(|n| n.to_str())
@@ -680,6 +688,7 @@ async fn find_local_media(
     app: tauri::AppHandle,
     video_id: String,
     folder: String,
+    kind: Option<String>,
 ) -> Option<String> {
     if !valid_video_id(&video_id) {
         return None;
@@ -691,7 +700,7 @@ async fn find_local_media(
     let scan_folder = folder_canon.clone();
     let scan_id = video_id.clone();
     let found = tauri::async_runtime::spawn_blocking(move || {
-        scan_local_media(&scan_folder, &scan_id)
+        scan_local_media(&scan_folder, &scan_id, kind.as_deref().filter(|k| *k == "audio" || *k == "video"))
     })
     .await
     .ok()??;
@@ -846,7 +855,6 @@ fn parse_semver(v: &str) -> (u64, u64, u64) {
         parts.next().unwrap_or(0),
     )
 }
-
 
 #[tauri::command]
 async fn check_update_available() -> Result<String, String> {
@@ -1075,10 +1083,11 @@ window.ytApp = {
   localMediaUrl: function (videoId) {
     return window.__TAURI__.core.invoke('local_media_url', { videoId: videoId });
   },
-  findLocalMedia: function (videoId, folder) {
+  findLocalMedia: function (videoId, folder, kind) {
     return window.__TAURI__.core.invoke('find_local_media', {
       videoId: videoId,
-      folder: folder
+      folder: folder,
+      kind: kind || null
     });
   },
   setBackgroundPrefs: function (keepInBackground, keepAwake, allowOnBattery) {
@@ -1090,8 +1099,6 @@ window.ytApp = {
   }
 };
 "#;
-
-
 
 fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
@@ -1547,11 +1554,35 @@ fn tools_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
 }
 
 fn sanitize_folder(name: &str) -> String {
-    name.chars()
-        .map(|c| if "<>:\"/\\|?*".contains(c) { '_' } else { c })
-        .collect::<String>()
-        .trim()
-        .to_string()
+    let mut clean: String = name
+        .chars()
+        .map(|c| {
+            if c.is_control() || "<>:\"/\\|?*".contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    clean = clean.trim().trim_end_matches(['.', ' ']).to_string();
+    if clean.chars().count() > 80 {
+        clean = clean.chars().take(80).collect();
+        clean = clean.trim_end_matches(['.', ' ']).to_string();
+    }
+    let upper = clean.to_uppercase();
+    if matches!(
+        upper.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "COM1" | "COM2" | "COM3" | "COM4" | "COM5"
+            | "COM6" | "COM7" | "COM8" | "COM9" | "LPT1" | "LPT2" | "LPT3" | "LPT4"
+            | "LPT5" | "LPT6" | "LPT7" | "LPT8" | "LPT9"
+    ) {
+        clean.push('_');
+    }
+    if clean.is_empty() || clean == "." || clean == ".." {
+        "Lagu".to_string()
+    } else {
+        clean
+    }
 }
 
 fn run_download(
@@ -1564,19 +1595,15 @@ fn run_download(
     if !valid_video_id(&item.video_id) {
         return Err("videoId tidak valid".to_string());
     }
-    let mut out_dir = PathBuf::from(&item.folder);
-    if let Some(sub) = &item.subfolder {
-        let clean = sanitize_folder(sub);
-        if !clean.is_empty() && clean != "." && clean != ".." {
-            out_dir = out_dir.join(clean);
-        }
-    }
+    let sub = item.subfolder.as_deref().unwrap_or("Lagu");
+    let out_dir = PathBuf::from(&item.folder).join(sanitize_folder(sub));
     std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
     let url = format!("https://www.youtube.com/watch?v={}", item.video_id);
     let mut cmd = Command::new(tools.join(YT_DLP_NAME));
     cmd.arg("--ignore-config")
         .arg("--no-overwrites")
         .arg("--no-playlist")
+        .arg("--windows-filenames")
         .arg("--newline")
         .arg("--progress")
         .arg("--no-simulate")
