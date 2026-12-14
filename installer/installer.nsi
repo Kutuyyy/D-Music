@@ -1,10 +1,11 @@
+; D-Music — installer NSIS (per-user, tanpa admin)
 Unicode True
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !include "WordFunc.nsh"
 
 !define APPNAME "D-Music"
-!define APPVERSION "1.4.8"
+!define APPVERSION "1.4.9"
 !define EXENAME "D-Music.exe"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\D-Music"
 !define OLD_UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\YouTubeRingan"
@@ -15,7 +16,7 @@ OutFile "D-Music-Setup-${APPVERSION}.exe"
 InstallDir "$LOCALAPPDATA\Programs\D-Music"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-VIProductVersion "1.4.8.0"
+VIProductVersion "1.4.9.0"
 VIAddVersionKey "ProductName" "${APPNAME}"
 VIAddVersionKey "FileVersion" "${APPVERSION}"
 VIAddVersionKey "CompanyName" "Dimz"
@@ -36,6 +37,7 @@ VIAddVersionKey "CompanyName" "Dimz"
 !insertmacro MUI_LANGUAGE "Indonesian"
 
 
+; Deteksi versi terpasang: upgrade / reinstall versi sama / downgrade.
 Var OldInstallDir
 
 Function .onInit
@@ -53,22 +55,29 @@ Function .onInit
   ${EndIf}
   ${VersionCompare} $0 "${APPVERSION}" $1
   ${If} $1 == 2
+    ; terpasang lebih lama -> upgrade
     MessageBox MB_OK|MB_ICONINFORMATION "D-Music $0 terpasang di komputer ini.$\r$\nInstaller ini akan memperbaruinya ke versi ${APPVERSION} di folder $LOCALAPPDATA\Programs\D-Music." /SD IDOK
   ${ElseIf} $1 == 0
     MessageBox MB_YESNO|MB_ICONQUESTION "D-Music ${APPVERSION} sudah terpasang.$\r$\nPasang ulang (repair) versi yang sama?" /SD IDYES IDYES +2
     Abort
   ${ElseIf} $1 == 1
+    ; terpasang lebih baru -> downgrade
     MessageBox MB_YESNO|MB_ICONEXCLAMATION "Versi terpasang ($0) lebih baru dari installer ini (${APPVERSION}).$\r$\nLanjut menurunkan versi (downgrade)?" /SD IDNO IDYES +2
     Abort
   ${EndIf}
 FunctionEnd
 
 
+; Tutup proses lama yang mengunci file instalasi: aplikasi + yt-dlp/ffmpeg
+; downloader. Terarah path folder instalasi saja (D-Music / YouTube Ringan
+; di Programs), ffmpeg milik pengguna di tempat lain tidak disentuh.
 Function KillInstallProcesses
   nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Name 'D-Music','YouTube Ringan','youtube-ringan','yt-dlp','ffmpeg' -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and ($$_.Path -like ($$env:LOCALAPPDATA + '\Programs\D-Music\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\Programs\YouTube Ringan\*')) } | Stop-Process -Force -ErrorAction SilentlyContinue"`
   Sleep 800
 FunctionEnd
 
+; Pastikan file lama bisa dihapus (tidak terkunci). Bila masih terkunci,
+; coba tutup lagi; terakhir minta pengguna menutup aplikasi lalu Retry.
 Function EnsureFilesUnlocked
   StrCpy $2 0
   unlock_loop:
@@ -94,6 +103,10 @@ Function EnsureFilesUnlocked
 FunctionEnd
 
 Section "Install"
+  ; Upgrade di tempat: tutup versi lama yang sedang jalan (termasuk yang
+  ; sembunyi di tray) supaya file-nya tidak terkunci, lalu timpa file lama.
+  ; Folder, shortcut, dan entri uninstall yang sama dipakai ulang, jadi
+  ; tidak ada duplikat/numpuk.
   DetailPrint "Menutup D-Music versi lama bila sedang berjalan..."
   Call EnsureFilesUnlocked
 
@@ -106,11 +119,13 @@ Section "Install"
   Delete "$INSTDIR\youtube-ringan.exe"
   Delete "$INSTDIR\icon.ico"
   File "/oname=${EXENAME}" "..\src-tauri\target\x86_64-pc-windows-msvc\release\youtube-ringan.exe"
+  ; Downloader: yt-dlp + ffmpeg terbundel di folder tools
   SetOutPath "$INSTDIR\tools"
   File "..\tools\yt-dlp.exe"
   File "..\tools\ffmpeg.exe"
   SetOutPath "$INSTDIR"
 
+  ; WebView2 Runtime: pasang bootstrapper resmi Microsoft bila belum ada
   ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
   ${If} $0 == ""
     DetailPrint "Memasang Microsoft Edge WebView2 Runtime..."
@@ -121,11 +136,15 @@ Section "Install"
     ${EndIf}
   ${EndIf}
 
+  ; Deep link d-music://playlist/<kode> membuka aplikasi ini.
   WriteRegStr HKCU "${PROTOCOL_KEY}" "" "URL:D-Music Protocol"
   WriteRegStr HKCU "${PROTOCOL_KEY}" "URL Protocol" ""
   WriteRegStr HKCU "${PROTOCOL_KEY}\DefaultIcon" "" "$INSTDIR\${EXENAME},0"
   WriteRegStr HKCU "${PROTOCOL_KEY}\shell\open\command" "" '"$INSTDIR\${EXENAME}" "%1"'
 
+  ; Migrasi dari folder lama YouTube Ringan: hapus shortcut + folder lama
+  ; agar tidak ada dua instalasi. Hanya folder persis di Programs yang
+  ; dibersihkan rekursif; lokasi lain hanya file dikenal yang dihapus.
   Delete "$SMPROGRAMS\YouTube Ringan\YouTube Ringan.lnk"
   Delete "$SMPROGRAMS\YouTube Ringan\D-Music.lnk"
   RMDir "$SMPROGRAMS\YouTube Ringan"

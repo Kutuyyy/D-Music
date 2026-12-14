@@ -1,4 +1,3 @@
-
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::sync::Mutex;
@@ -25,7 +24,6 @@ struct FullscreenInner {
     saved_width: f64,
     saved_height: f64,
     was_maximized: bool,
-
     last_toggle: Option<std::time::Instant>,
 }
 
@@ -114,7 +112,6 @@ mod win_power {
         };
         unsafe {
             if GetSystemPowerStatus(&mut status) != 0 {
-
                 return status.ac_line_status == 1 || status.ac_line_status == 255;
             }
         }
@@ -134,7 +131,6 @@ mod win_power {
 }
 
 fn apply_system_awake(prefs: &mut BgPrefs, playing: bool) {
-
     let active = prefs.keep_awake && playing;
     #[cfg(target_os = "windows")]
     {
@@ -211,7 +207,6 @@ struct RuntimeInner {
     perf_mode: String,
     island_active: bool,
     suspended: bool,
-
     generation: u64,
 }
 
@@ -336,7 +331,6 @@ fn schedule_suspend(app: &tauri::AppHandle, generation: u64) {
             let _ = win.with_webview(move |platform| unsafe {
                 use webview2_com::Microsoft::Web::WebView2::Win32::*;
                 use windows::core::Interface;
-
                 let still_idle = app_cb
                     .try_state::<RuntimeState>()
                     .and_then(|rt| {
@@ -381,7 +375,6 @@ fn schedule_suspend(app: &tauri::AppHandle, generation: u64) {
                                         })
                                     })
                                     .unwrap_or(None);
-
                                 if let Some(surface) = restore {
                                     apply_runtime(
                                         &app_handler,
@@ -447,7 +440,6 @@ fn apply_runtime(
         }
         (guard.surface, guard.playing, guard.generation, changed)
     };
-
     if let Some(bg) = app.try_state::<BgState>() {
         if let Ok(mut guard) = bg.0.lock() {
             apply_system_awake(&mut guard, snapshot_playing);
@@ -509,7 +501,6 @@ async fn get_system_memory_gb() -> f64 {
     }
     #[cfg(target_os = "macos")]
     {
-
         if let Ok(out) = std::process::Command::new("sysctl")
             .args(["-n", "hw.memsize"])
             .output()
@@ -522,7 +513,6 @@ async fn get_system_memory_gb() -> f64 {
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {
-
         if let Ok(info) = std::fs::read_to_string("/proc/meminfo") {
             for line in info.lines() {
                 if let Some(rest) = line.strip_prefix("MemTotal:") {
@@ -590,7 +580,6 @@ fn validate_local_media(
     if !media_extension_ok(&path_canon) {
         return Err("ekstensi file lokal tidak didukung".to_string());
     }
-
     let name_ok = path_canon
         .file_name()
         .and_then(|n| n.to_str())
@@ -642,7 +631,6 @@ async fn local_media_url(app: tauri::AppHandle, video_id: String) -> Option<Stri
             folder: e.folder.clone(),
         })?
     };
-
     let checked = validate_local_media(
         &video_id,
         &entry.path.to_string_lossy(),
@@ -743,7 +731,6 @@ async fn find_local_media(
         &folder_canon.to_string_lossy(),
     )
     .ok()?;
-
     let display = entry
         .path
         .to_string_lossy()
@@ -753,6 +740,104 @@ async fn find_local_media(
     register_local_entry(&app, &video_id, entry);
     Some(display)
 }
+
+#[cfg(windows)]
+extern "system" fn nc_suppress_proc(
+    hwnd: *mut std::ffi::c_void,
+    msg: u32,
+    wparam: usize,
+    lparam: isize,
+    _subclass_id: usize,
+    _ref_data: usize,
+) -> isize {
+    extern "system" {
+        fn DefSubclassProc(
+            hwnd: *mut std::ffi::c_void,
+            msg: u32,
+            wparam: usize,
+            lparam: isize,
+        ) -> isize;
+        fn RemoveWindowSubclass(
+            hwnd: *mut std::ffi::c_void,
+            proc_: extern "system" fn(
+                *mut std::ffi::c_void,
+                u32,
+                usize,
+                isize,
+                usize,
+                usize,
+            ) -> isize,
+            subclass_id: usize,
+        ) -> i32;
+        fn IsZoomed(hwnd: *mut std::ffi::c_void) -> i32;
+    }
+    const WM_NCCALCSIZE: u32 = 0x0083;
+    const WM_NCPAINT: u32 = 0x0085;
+    const WM_NCACTIVATE: u32 = 0x0086;
+    const WM_NCDESTROY: u32 = 0x0082;
+    const WM_NCUAHDRAWCAPTION: u32 = 0x00AE;
+    const WM_NCUAHDRAWFRAME: u32 = 0x00AF;
+    const SUBCLASS_ID: usize = 0xD149;
+    unsafe {
+        match msg {
+            WM_NCPAINT | WM_NCUAHDRAWCAPTION | WM_NCUAHDRAWFRAME => 0,
+            WM_NCACTIVATE => 1,
+            WM_NCCALCSIZE => {
+                if IsZoomed(hwnd) != 0 {
+                    DefSubclassProc(hwnd, msg, wparam, lparam)
+                } else {
+                    0
+                }
+            }
+            WM_NCDESTROY => {
+                RemoveWindowSubclass(hwnd, nc_suppress_proc, SUBCLASS_ID);
+                DefSubclassProc(hwnd, msg, wparam, lparam)
+            }
+            _ => DefSubclassProc(hwnd, msg, wparam, lparam),
+        }
+    }
+}
+
+#[cfg(windows)]
+fn register_nc_suppression(app: &tauri::AppHandle) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static INSTALLED: AtomicBool = AtomicBool::new(false);
+    if INSTALLED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let Some(win) = app.get_webview_window("main") else {
+        INSTALLED.store(false, Ordering::SeqCst);
+        return;
+    };
+    let _ = win.with_webview(|platform| unsafe {
+        extern "system" {
+            fn GetParent(hwnd: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+            fn SetWindowSubclass(
+                hwnd: *mut std::ffi::c_void,
+                proc_: extern "system" fn(
+                    *mut std::ffi::c_void,
+                    u32,
+                    usize,
+                    isize,
+                    usize,
+                    usize,
+                ) -> isize,
+                subclass_id: usize,
+                ref_data: usize,
+            ) -> i32;
+        }
+        let controller = platform.controller();
+        let mut hwnd = windows::Win32::Foundation::HWND::default();
+        if controller.ParentWindow(&mut hwnd).is_ok() && !hwnd.0.is_null() {
+            let parent = GetParent(hwnd.0);
+            let target = if parent.is_null() { hwnd.0 } else { parent };
+            SetWindowSubclass(target, nc_suppress_proc, 0xD149, 0);
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn register_nc_suppression(_app: &tauri::AppHandle) {}
 
 #[cfg(windows)]
 fn native_repaint(win: &tauri::WebviewWindow) {
@@ -790,21 +875,6 @@ fn native_repaint(win: &tauri::WebviewWindow) {
                     callback: extern "system" fn(*mut std::ffi::c_void, isize) -> i32,
                     lparam: isize,
                 ) -> i32;
-                fn SetWindowPos(
-                    hwnd: *mut std::ffi::c_void,
-                    insert_after: *mut std::ffi::c_void,
-                    x: i32,
-                    y: i32,
-                    cx: i32,
-                    cy: i32,
-                    flags: u32,
-                ) -> i32;
-                fn GetWindowLongPtrW(hwnd: *mut std::ffi::c_void, index: i32) -> isize;
-                fn SetWindowLongPtrW(
-                    hwnd: *mut std::ffi::c_void,
-                    index: i32,
-                    new_long: isize,
-                ) -> isize;
                 fn DwmSetWindowAttribute(
                     hwnd: *mut std::ffi::c_void,
                     attribute: u32,
@@ -828,14 +898,6 @@ fn native_repaint(win: &tauri::WebviewWindow) {
             }
             let parent = GetParent(hwnd.0);
             if !parent.is_null() {
-                const GWL_STYLE: i32 = -16;
-                const WS_CAPTION: isize = 0x00C0_0000;
-                let style = GetWindowLongPtrW(parent, GWL_STYLE);
-                if style & WS_CAPTION != 0 {
-                    SetWindowLongPtrW(parent, GWL_STYLE, style & !WS_CAPTION);
-                    const SWP: u32 = 0x0001 | 0x0002 | 0x0004 | 0x0010;
-                    SetWindowPos(parent, std::ptr::null_mut(), 0, 0, 0, 0, SWP);
-                }
                 const DWMWA_BORDER_COLOR: u32 = 34;
                 let border_color: u32 = 0x0017_191C;
                 DwmSetWindowAttribute(
@@ -856,7 +918,6 @@ fn native_repaint(win: &tauri::WebviewWindow) {
         }
     });
 }
-
 
 #[cfg(not(windows))]
 fn native_repaint(_win: &tauri::WebviewWindow) {}
@@ -916,12 +977,10 @@ fn schedule_repaint(app: &tauri::AppHandle, allow_nudge: bool) {
             return;
         }
         let Some((w, h)) = captured else { return };
-
         match win.inner_size() {
             Ok(sz) if sz.width == w && sz.height == h => {}
             _ => return,
         }
-
         if let Ok(Some(mon)) = win.current_monitor() {
             let ms = mon.size();
             if w * 100 >= ms.width * 95 && h * 100 >= ms.height * 95 {
@@ -930,7 +989,6 @@ fn schedule_repaint(app: &tauri::AppHandle, allow_nudge: bool) {
         }
         let _ = win.set_size(PhysicalSize::new(w, h + 1));
         std::thread::sleep(std::time::Duration::from_millis(70));
-
         if let Ok(sz) = win.inner_size() {
             if sz.width == w && sz.height == h + 1 {
                 let _ = win.set_size(PhysicalSize::new(w, h));
@@ -965,7 +1023,6 @@ fn notify_fullscreen(win: &tauri::WebviewWindow, active: bool) {
 }
 
 fn enter_shell_fullscreen(app: &tauri::AppHandle) -> bool {
-
     if island_active(app) || surface_is_tray(app) {
         return false;
     }
@@ -978,7 +1035,6 @@ fn enter_shell_fullscreen(app: &tauri::AppHandle) -> bool {
     if shell_fullscreen_active(app) {
         return true;
     }
-
     if win.is_fullscreen().unwrap_or(false) {
         return false;
     }
@@ -1026,7 +1082,6 @@ fn exit_shell_fullscreen(app: &tauri::AppHandle) -> bool {
     };
     let _ = win.set_fullscreen(false);
     notify_fullscreen(&win, false);
-
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(180));
@@ -1072,7 +1127,6 @@ fn exit_shell_fullscreen(app: &tauri::AppHandle) -> bool {
 }
 
 fn toggle_shell_fullscreen(app: &tauri::AppHandle) -> bool {
-
     if let Some(state) = app.try_state::<FullscreenState>() {
         if let Ok(mut guard) = state.0.lock() {
             let now = std::time::Instant::now();
@@ -1138,7 +1192,6 @@ fn register_fullscreen_keys(app: &tauri::AppHandle) {
                 const VK_ESCAPE: u32 = 0x1B;
                 match vk {
                     VK_F11 => {
-
                         let ctrl = GetAsyncKeyState(0x11) as u16 & 0x8000 != 0;
                         let alt = GetAsyncKeyState(0x12) as u16 & 0x8000 != 0;
                         if ctrl || alt {
@@ -1148,7 +1201,6 @@ fn register_fullscreen_keys(app: &tauri::AppHandle) {
                         toggle_shell_fullscreen(&app);
                     }
                     VK_ESCAPE => {
-
                         if shell_fullscreen_active(&app) {
                             if let Some(win) = app.get_webview_window("main") {
                                 let _ = win.eval(
@@ -1232,7 +1284,6 @@ async fn set_island_mode(
         None,
         Some(active),
     );
-
     schedule_repaint(&app, true);
     Ok(())
 }
@@ -1241,7 +1292,6 @@ async fn set_island_mode(
 fn resize_island(win: tauri::WebviewWindow, width: f64, height: f64) -> Result<(), String> {
     let width = if width.is_finite() { width.clamp(160.0, 2000.0) } else { 260.0 };
     let height = if height.is_finite() { height.clamp(28.0, 1200.0) } else { 38.0 };
-
     let scale = win
         .current_monitor()
         .ok()
@@ -1276,7 +1326,6 @@ fn quit_app(app: tauri::AppHandle) {
 fn reopen_app(app: tauri::AppHandle) {
     #[cfg(target_os = "macos")]
     {
-
         if let Ok(exe) = std::env::current_exe() {
             if let Some(bundle) = exe.ancestors().nth(3) {
                 let _ = std::process::Command::new("open")
@@ -1352,7 +1401,6 @@ async fn check_update(app: tauri::AppHandle) -> Result<String, String> {
             return Ok(None);
         }
         let assets = body["assets"].as_array().cloned().unwrap_or_default();
-
         let version = tag.trim_start_matches('v');
         #[cfg(target_os = "macos")]
         let wanted = format!("D-Music_{version}_universal.dmg");
@@ -1368,7 +1416,6 @@ async fn check_update(app: tauri::AppHandle) -> Result<String, String> {
         if !url.starts_with("https://github.com/Kutuyyy/D-Music/releases/download/") {
             return Err("URL installer di luar repo resmi".to_string());
         }
-
         let digest = asset["digest"]
             .as_str()
             .and_then(|d| d.strip_prefix("sha256:"))
@@ -1391,7 +1438,6 @@ async fn check_update(app: tauri::AppHandle) -> Result<String, String> {
                 return Err("digest installer tidak cocok, update dibatalkan".to_string());
             }
         }
-
         let nonce = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
@@ -1632,7 +1678,6 @@ fn valid_playlist_code(code: &str) -> bool {
 fn parse_playlist_code(raw: &str) -> Option<String> {
     let raw = raw.trim();
     let lower = raw.to_lowercase();
-
     if let Some(qpos) = raw.find('?') {
         for pair in raw[qpos + 1..].split('&') {
             if let Some(v) = pair.strip_prefix("playlist=") {
@@ -1664,7 +1709,6 @@ fn parse_playlist_code(raw: &str) -> Option<String> {
         }
         return None;
     }
-
     for prefix in ["https://d-music.cv/p/", "https://music.dimzhub.my.id/p/"] {
         if lower.starts_with(prefix) {
             let code = raw[prefix.len()..]
@@ -1713,7 +1757,7 @@ fn deliver_playlist_code(app: &tauri::AppHandle, code: String) {
                  }}\
                  if(document.readyState==='complete'){{\
                    window.__dmDeepLinkHandledCode=c;\
-                   location.href='https://music.dimzhub.my.id/app?playlist='+encodeURIComponent(c);\
+                   location.href='https:
                  }}}})()"
             );
             let _ = win.eval(&js);
@@ -1738,11 +1782,9 @@ fn show_main_window(app: &tauri::AppHandle) {
 }
 
 fn main() {
-
     let startup_code = deep_link_from_args(&std::env::args().collect::<Vec<_>>());
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-
             match deep_link_from_args(&args) {
                 Some(code) => deliver_playlist_code(app, code),
                 None => show_main_window(app),
@@ -1817,14 +1859,12 @@ fn main() {
             find_local_media
         ])
         .setup(move |app| {
-
             let perf_mode = read_perf_mode(Some(app.handle()));
             if let Some(rt) = app.try_state::<RuntimeState>() {
                 if let Ok(mut guard) = rt.0.lock() {
                     guard.perf_mode = perf_mode.clone();
                 }
             }
-
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
                 let handle = app.handle().clone();
@@ -1838,7 +1878,6 @@ fn main() {
                         handle_deep_link_url(app.handle(), url.as_str());
                     }
                 }
-
                 #[cfg(any(target_os = "windows", target_os = "linux"))]
                 {
                     let _ = app.deep_link().register_all();
@@ -1858,7 +1897,6 @@ fn main() {
                 .always_on_top(true)
                 .resizable(true)
                 .shadow(false)
-
                 .on_navigation(|url| {
                     url.scheme() == "https"
                         && matches!(
@@ -1869,7 +1907,6 @@ fn main() {
                 .initialization_script(BRIDGE_JS);
             #[cfg(target_os = "windows")]
             {
-
                 let mut args = String::from(
                     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
                      --autoplay-policy=no-user-gesture-required",
@@ -1884,6 +1921,8 @@ fn main() {
                 let _ = &perf_mode;
             }
             builder.build()?;
+
+            register_nc_suppression(app.handle());
 
             register_fullscreen_keys(app.handle());
 
@@ -1936,7 +1975,6 @@ fn main() {
             Ok(())
         })
         .on_window_event(|win, event| {
-
             if let WindowEvent::Resized(size) = event {
                 let app = win.app_handle();
                 let prev = app.try_state::<RepaintState>().and_then(|s| {
@@ -1962,7 +2000,6 @@ fn main() {
                     }
                 }
             }
-
             if let WindowEvent::Resized(_) | WindowEvent::Focused(true) = event {
                 let app = win.app_handle();
                 let minimized = win.is_minimized().unwrap_or(false);
@@ -1992,7 +2029,6 @@ fn main() {
                     .and_then(|s| s.0.lock().ok().map(|g| g.keep_in_background))
                     .unwrap_or(false);
                 if keep_bg {
-
                     api.prevent_close();
                     let _ = win.hide();
                     apply_runtime(
@@ -2013,7 +2049,6 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("gagal menjalankan D-Music")
         .run(|app, event| {
-
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = event {
                 show_main_window(app);
@@ -2043,7 +2078,6 @@ struct DlItem {
     format: String,
     folder: String,
     subfolder: Option<String>,
-
     #[serde(default = "default_dl_preset")]
     preset: String,
 }
@@ -2085,7 +2119,6 @@ fn tools_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
         if let Some(dir) = exe.parent() {
             candidates.push(dir.join("tools"));
             candidates.push(dir.to_path_buf());
-
             candidates.push(dir.join("../Resources/tools"));
             candidates.push(dir.join("../Resources"));
         }
@@ -2141,7 +2174,6 @@ fn run_download(
     if !valid_video_id(&item.video_id) {
         return Err("videoId tidak valid".to_string());
     }
-
     let sub = item.subfolder.as_deref().unwrap_or("Lagu");
     let out_dir = PathBuf::from(&item.folder).join(sanitize_folder(sub));
     std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
@@ -2163,7 +2195,6 @@ fn run_download(
         .arg(out_dir.join("%(title)s [%(id)s].%(ext)s"));
     let preset = dl_preset(item);
     if item.kind == "audio" {
-
         let (selector, mp3_quality): (&str, Option<&str>) = match (item.format.as_str(), preset) {
             ("m4a", "low") => (
                 "ba[ext=m4a][abr<=70]/ba[ext=m4a][abr<=96]/ba[abr<=70]/ba[abr<=96]",
@@ -2192,7 +2223,6 @@ fn run_download(
         }
         cmd.arg("--embed-metadata").arg("--embed-thumbnail");
     } else {
-
         let preset_h: u32 = match preset {
             "low" => 480,
             "high" => 1080,
@@ -2229,13 +2259,11 @@ fn run_download(
     }
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
     let stdout = child.stdout.take();
-
     if let Some(stderr) = child.stderr.take() {
         std::thread::spawn(move || {
             for _ in BufReader::new(stderr).lines() {}
         });
     }
-
     {
         let state = app.state::<Arc<DlState>>();
         if let Ok(mut slot) = state.current_pid.lock() {
@@ -2306,7 +2334,6 @@ fn dl_worker(app: tauri::AppHandle) {
         };
         let Some(item) = item else {
             state.running.store(false, Ordering::SeqCst);
-
             if !state
                 .queue
                 .lock()
@@ -2448,7 +2475,6 @@ fn dl_cancel(state: tauri::State<'_, Arc<DlState>>, id: String) -> Result<(), St
         }
         cancelled.insert(id.clone());
     }
-
     let is_current = state
         .current_id
         .lock()
@@ -2541,7 +2567,6 @@ fn dl_open_folder(path: String) -> Result<(), String> {
     if path.len() > 1000 || path.chars().any(|c| c.is_control()) {
         return Err("path tidak valid".to_string());
     }
-
     let _ = std::fs::create_dir_all(&path);
     let canon = std::fs::canonicalize(&path).map_err(|_| "folder tidak ditemukan".to_string())?;
     if !canon.is_dir() {
@@ -2665,7 +2690,6 @@ fn yt_search(query: String, continuation: Option<String>) -> Result<serde_json::
 
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
-
     if !url.starts_with("https://")
         || url.len() > 2000
         || url
