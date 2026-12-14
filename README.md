@@ -1,19 +1,23 @@
 <div align="center">
 
-<img src="src-tauri/icons/icon.png" alt="D-Music" width="220">
+<img src="assets/icon.png" alt="D-Music" width="180">
 
 # D-Music
 
-**Pemutar musik dan video YouTube yang ringan untuk Windows dan macOS, dengan downloader bawaan.**
+**Pemutar musik dan video YouTube yang ringan untuk Windows dan macOS,
+dengan downloader bawaan.**
 
 Dengarkan musik, tonton video, kelola playlist, dan unduh lagu favoritmu
 langsung dari satu jendela kecil yang selalu siap di atas aplikasi lain.
 
 [![Release](https://img.shields.io/github/v/release/Kutuyyy/D-Music?style=flat-square)](https://github.com/Kutuyyy/D-Music/releases)
+[![Downloads](https://img.shields.io/github/downloads/Kutuyyy/D-Music/total?style=flat-square)](https://github.com/Kutuyyy/D-Music/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%2B%20macOS-blue?style=flat-square)](#instalasi)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%20%2B%20Rust-orange?style=flat-square)](https://tauri.app)
 [![License](https://img.shields.io/badge/license-MIT%20(shell)%20%2F%20UI%20proprietary-green?style=flat-square)](LICENSE)
 
+[Website](https://music.dimzhub.my.id) ·
+[Web App](https://music.dimzhub.my.id/?app=1) ·
 [Unduh versi terbaru](https://github.com/Kutuyyy/D-Music/releases/latest) ·
 [Laporkan bug](https://github.com/Kutuyyy/D-Music/issues) ·
 [Donate](https://saweria.co/dimzhub)
@@ -31,11 +35,15 @@ yaitu memutar dan menyimpan musikmu dengan nyaman.
 
 - **Ringan.** Shell Rust/Tauri hanya beberapa megabyte. Tidak membawa
   Chromium sendiri seperti aplikasi Electron, karena memakai WebView
-  bawaan sistem (WebView2 di Windows, WKWebView di macOS).
+  bawaan sistem (WebView2 di Windows, WKWebView di macOS). Ada mode
+  performa Light, Normal, dan High untuk menyesuaikan pemakaian RAM.
 - **Selalu di atas.** Jendela frameless yang bisa melayang di atas aplikasi
   lain, lengkap dengan Dynamic Island untuk kontrol cepat.
 - **Downloader bawaan.** yt-dlp dan ffmpeg sudah termasuk, jadi lagu dan
-  video bisa disimpan untuk didengarkan offline.
+  video bisa disimpan dan diputar offline tanpa streaming ulang.
+- **Selalu mutakhir.** Antarmuka dimuat dari server resmi, jadi perbaikan
+  tampilan sampai ke pengguna tanpa memasang ulang. Aplikasi desktopnya
+  sendiri memeriksa rilis terbaru dan menawarkan update.
 
 ## Fitur
 
@@ -43,50 +51,57 @@ yaitu memutar dan menyimpan musikmu dengan nyaman.
 - Putar musik dan video YouTube dari link, ID video, atau pencarian
   langsung di sidebar kanan, tanpa membuka browser.
 - Mode video yang bisa dinyalakan dan dimatikan di tengah lagu tanpa
-  memutus musik.
-- Acak, ulang, volume, dan seek seperti pemutar musik pada umumnya.
+  memutus musik, lengkap dengan fullscreen.
+- Mode putar sesuai urutan, acak, ulang, dan ulang satu lagu, plus volume
+  dan seek seperti pemutar musik pada umumnya.
 - Dynamic Island: pill melayang di tengah atas layar yang membesar saat
-  di-hover, bisa digeser ke mana saja.
+  di-hover atau diketuk, bisa digeser ke mana saja, ukuran dan
+  transparansinya bisa diatur.
 - Tutup jendela berarti bersembunyi ke system tray, musik tetap jalan.
   Keluar sepenuhnya lewat menu tray.
 - Tema, transparansi, dan blur kaca yang bisa diatur, bahasa Indonesia
   dan Inggris.
 
-### Playlist
+### Playlist dan profil
 - Sidebar playlist ala pemutar musik modern: koleksi Semua, Musik, dan
   Video, plus playlist buatanmu sendiri.
 - Urutan lagu bisa digeser dengan drag and drop.
 - Tambahkan lagu dari hasil pencarian, link yang ditempel, atau menu
   tambah ke playlist di tiap baris.
-- Link playlist yang dibagikan bisa dibuka langsung di aplikasi lewat
-  deep link `d-music://playlist/<kode>`.
+- Bagikan playlist lewat link pendek. Link yang dibuka akan menawarkan
+  membuka aplikasi D-Music yang terinstall lewat deep link
+  `d-music://playlist/<kode>`.
+- Login Google untuk profil, foto, dan playlist yang tersimpan di akun,
+  plus playlist global yang bisa dilihat semua pengguna web app.
 
 ### Downloader
 - Unduh satu lagu, beberapa lagu terpilih, atau seluruh isi playlist
   sekaligus.
 - Audio MP3, M4A, atau Opus lengkap dengan cover dan metadata, atau
   video MP4 1080p, 720p, dan 480p.
+- Lagu yang sudah terunduh ditandai dan diputar dari file lokal, jadi
+  tidak memakan kuota lagi.
 - Auto-download: playlist tertentu bisa diatur agar lagu baru yang
   ditambahkan langsung terunduh audionya.
 - Antrean unduhan dengan progres per lagu, tombol batal dan ulangi.
   Satu lagu gagal tidak menghentikan sisanya.
-- Folder tujuan bisa dipilih sendiri, dengan opsi subfolder otomatis
-  per playlist. Default-nya `Downloads\D-Music`.
+- Folder tujuan rapi per playlist di `Downloads\D-Music`, dan bisa
+  dipilih sendiri.
 
 ## Instalasi
 
-1. Unduh `D-Music-Setup-x.y.z.exe` dari halaman
+### Windows
+
+1. Unduh `D-Music_<versi>_x64-setup.exe` dari halaman
    [Releases](https://github.com/Kutuyyy/D-Music/releases/latest).
-2. Jalankan installer-nya. Instalasi per-user, tidak butuh hak admin.
-3. Selesai. D-Music siap dipakai.
+2. Jalankan installer-nya. Instalasi per-user, tidak butuh hak admin,
+   dan terpasang di `%LOCALAPPDATA%\Programs\D-Music`.
+3. Selesai. D-Music siap dipakai, dan akan menawarkan update sendiri
+   saat versi baru keluar.
 
-Memasang versi baru akan menimpa versi lama di tempat yang sama, dan
-installer akan memberi tahu kalau versi yang terpasang lebih lama, sama,
-atau lebih baru dari yang akan dipasang.
-
-Ada juga versi portable dalam bentuk zip: ekstrak, lalu jalankan
-`D-Music.exe` langsung tanpa instalasi. Folder `tools` di sebelahnya
-jangan dipisah, isinya yt-dlp dan ffmpeg untuk fitur downloader.
+Memasang versi baru akan menimpa versi lama di tempat yang sama. Ada juga
+`D-Music.exe` di halaman rilis untuk yang ingin menjalankan langsung
+tanpa instalasi.
 
 D-Music membutuhkan Microsoft Edge WebView2 Runtime, yang sudah bawaan
 Windows 11 dan sebagian besar Windows 10 yang terupdate. Kalau belum ada,
@@ -94,8 +109,8 @@ installer akan menawarkannya.
 
 ### macOS
 
-1. Unduh `D-Music-x.y.z_universal.dmg` dari halaman
-   [Releases](https://github.com/Kutuyyy/D-Music/releases/latest).
+1. Unduh `D-Music_<versi>_universal.dmg` dari halaman
+   [Releases](https://github.com/Kutuyyy/D-Music/releases).
    Satu DMG untuk Mac Intel dan Apple Silicon.
 2. Buka DMG-nya, seret D-Music ke folder Applications.
 3. Pertama kali membuka, klik kanan ikon D-Music di Applications lalu
@@ -108,6 +123,11 @@ installer akan menawarkannya.
    keterangan D-Music. Jalan pintas lewat Terminal:
    `xattr -cr /Applications/D-Music.app`, lalu buka aplikasinya lagi.
 
+![Panduan membuka D-Music di macOS](docs/panduan-mac-d-music.png)
+
+Tidak mau install? [Web App](https://music.dimzhub.my.id/?app=1) bisa
+langsung dipakai dari browser.
+
 ## Cara pakai singkat
 
 | Aksi | Caranya |
@@ -116,6 +136,7 @@ installer akan menawarkannya.
 | Tambah dari link | Tempel link YouTube di kolom atas daftar lagu |
 | Buat playlist | Tombol + Baru di sidebar kiri |
 | Atur urutan | Seret pegangan di kiri baris lagu |
+| Bagikan playlist | Tombol bagikan di playlist, salin link pendeknya |
 | Download banyak lagu | Tombol Pilih lagu, centang, lalu Download |
 | Download satu playlist | Buka playlist-nya, lalu Download semua |
 | Auto-download | Nyalakan toggle Auto-download di playlist pilihan |
@@ -125,13 +146,14 @@ installer akan menawarkannya.
 ## Teknologi
 
 - [Tauri v2](https://tauri.app) dan Rust untuk shell desktop: jendela
-  frameless transparan, Dynamic Island, system tray, dan antrean
-  downloader.
+  frameless transparan, Dynamic Island, system tray, deep link, dan
+  antrean downloader.
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) dan
   [ffmpeg](https://ffmpeg.org) terbundel untuk mengunduh dan mengonversi
   audio/video.
-- Antarmuka web yang dimuat dari server, sehingga perbaikan tampilan bisa
-  dirilis tanpa pengguna memasang ulang aplikasi.
+- Antarmuka web yang dimuat dari server resmi
+  [music.dimzhub.my.id](https://music.dimzhub.my.id), sehingga perbaikan
+  tampilan bisa dirilis tanpa pengguna memasang ulang aplikasi.
 
 ## Build dari sumber
 
@@ -148,8 +170,8 @@ DMG macOS universal secara otomatis setiap ada tag versi baru.
 
 ## Donate
 
-D-Music gratis dan open source. Kalau aplikasi ini menemani harimu dan
-kamu ingin mendukung pengembangannya, kamu bisa donasi lewat
+D-Music gratis dipakai. Kalau aplikasi ini menemani harimu dan kamu
+ingin mendukung pengembangannya, kamu bisa donasi lewat
 [Saweria](https://saweria.co/dimzhub). Terima kasih banyak.
 
 ## Code signing policy
@@ -157,8 +179,9 @@ kamu ingin mendukung pengembangannya, kamu bisa donasi lewat
 Free code signing provided by [SignPath.io](https://about.signpath.io),
 certificate by [SignPath Foundation](https://signpath.org).
 
-- Committers and reviewers: [Kutuyyy](https://github.com/Kutuyyy)
-- Approvers: [Kutuyyy](https://github.com/Kutuyyy)
+Committers and reviewers: [Kutuyyy](https://github.com/Kutuyyy)
+
+Approvers: [Kutuyyy](https://github.com/Kutuyyy)
 
 D-Music does not collect personal data for advertising or tracking.
 Account features only use the profile information needed to provide the
