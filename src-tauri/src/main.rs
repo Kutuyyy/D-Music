@@ -799,6 +799,18 @@ fn native_repaint(win: &tauri::WebviewWindow) {
                     cy: i32,
                     flags: u32,
                 ) -> i32;
+                fn GetWindowLongPtrW(hwnd: *mut std::ffi::c_void, index: i32) -> isize;
+                fn SetWindowLongPtrW(
+                    hwnd: *mut std::ffi::c_void,
+                    index: i32,
+                    new_long: isize,
+                ) -> isize;
+                fn DwmSetWindowAttribute(
+                    hwnd: *mut std::ffi::c_void,
+                    attribute: u32,
+                    value: *const std::ffi::c_void,
+                    value_size: u32,
+                ) -> i32;
             }
             extern "system" fn invalidate_child(
                 child: *mut std::ffi::c_void,
@@ -811,20 +823,35 @@ fn native_repaint(win: &tauri::WebviewWindow) {
                         erase: i32,
                     ) -> i32;
                 }
-                unsafe { InvalidateRect(child, std::ptr::null(), 1) };
+                unsafe { InvalidateRect(child, std::ptr::null(), 0) };
                 1
             }
-            const FLAGS: u32 = 0x0001 | 0x0004 | 0x0400 | 0x0080 | 0x0100;
-            InvalidateRect(hwnd.0, std::ptr::null(), 1);
-            EnumChildWindows(hwnd.0, invalidate_child, 0);
-            RedrawWindow(hwnd.0, std::ptr::null(), std::ptr::null_mut(), FLAGS);
             let parent = GetParent(hwnd.0);
             if !parent.is_null() {
-                const SWP: u32 = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020;
-                SetWindowPos(parent, std::ptr::null_mut(), 0, 0, 0, 0, SWP);
-                InvalidateRect(parent, std::ptr::null(), 1);
-                RedrawWindow(parent, std::ptr::null(), std::ptr::null_mut(), FLAGS);
+                const GWL_STYLE: i32 = -16;
+                const WS_CAPTION: isize = 0x00C0_0000;
+                let style = GetWindowLongPtrW(parent, GWL_STYLE);
+                if style & WS_CAPTION != 0 {
+                    SetWindowLongPtrW(parent, GWL_STYLE, style & !WS_CAPTION);
+                    const SWP: u32 = 0x0001 | 0x0002 | 0x0004 | 0x0010;
+                    SetWindowPos(parent, std::ptr::null_mut(), 0, 0, 0, 0, SWP);
+                }
+                const DWMWA_BORDER_COLOR: u32 = 34;
+                let border_color: u32 = 0x0017_191C;
+                DwmSetWindowAttribute(
+                    parent,
+                    DWMWA_BORDER_COLOR,
+                    &border_color as *const u32 as *const std::ffi::c_void,
+                    4,
+                );
             }
+            const FLAGS: u32 = 0x0001 | 0x0080 | 0x0100;
+            if !parent.is_null() {
+                InvalidateRect(parent, std::ptr::null(), 0);
+            }
+            InvalidateRect(hwnd.0, std::ptr::null(), 0);
+            EnumChildWindows(hwnd.0, invalidate_child, 0);
+            RedrawWindow(hwnd.0, std::ptr::null(), std::ptr::null_mut(), FLAGS);
             DwmFlush();
         }
     });
