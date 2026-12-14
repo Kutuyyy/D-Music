@@ -4,7 +4,10 @@
 use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{
+    LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder,
+    WindowEvent,
+};
 
 const APP_URL: &str = "https://music.dimzhub.my.id/app";
 
@@ -754,8 +757,17 @@ async fn find_local_media(
 #[cfg(windows)]
 fn native_repaint(win: &tauri::WebviewWindow) {
     let _ = win.with_webview(|platform| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::*;
+        use windows::core::Interface;
         let controller = platform.controller();
-
+        if let Ok(controller2) = controller.cast::<ICoreWebView2Controller2>() {
+            let _ = controller2.SetDefaultBackgroundColor(COREWEBVIEW2_COLOR {
+                A: 0,
+                R: 0,
+                G: 0,
+                B: 0,
+            });
+        }
         let _ = controller.NotifyParentWindowPositionChanged();
         let mut hwnd = windows::Win32::Foundation::HWND::default();
         if controller.ParentWindow(&mut hwnd).is_ok() && !hwnd.0.is_null() {
@@ -772,16 +784,52 @@ fn native_repaint(win: &tauri::WebviewWindow) {
                     flags: u32,
                 ) -> i32;
                 fn DwmFlush() -> i32;
+                fn GetParent(hwnd: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+                fn EnumChildWindows(
+                    hwnd: *mut std::ffi::c_void,
+                    callback: extern "system" fn(*mut std::ffi::c_void, isize) -> i32,
+                    lparam: isize,
+                ) -> i32;
+                fn SetWindowPos(
+                    hwnd: *mut std::ffi::c_void,
+                    insert_after: *mut std::ffi::c_void,
+                    x: i32,
+                    y: i32,
+                    cx: i32,
+                    cy: i32,
+                    flags: u32,
+                ) -> i32;
             }
-
+            extern "system" fn invalidate_child(
+                child: *mut std::ffi::c_void,
+                _lparam: isize,
+            ) -> i32 {
+                extern "system" {
+                    fn InvalidateRect(
+                        hwnd: *mut std::ffi::c_void,
+                        rect: *const std::ffi::c_void,
+                        erase: i32,
+                    ) -> i32;
+                }
+                unsafe { InvalidateRect(child, std::ptr::null(), 1) };
+                1
+            }
             const FLAGS: u32 = 0x0001 | 0x0004 | 0x0400 | 0x0080 | 0x0100;
             InvalidateRect(hwnd.0, std::ptr::null(), 1);
+            EnumChildWindows(hwnd.0, invalidate_child, 0);
             RedrawWindow(hwnd.0, std::ptr::null(), std::ptr::null_mut(), FLAGS);
-
+            let parent = GetParent(hwnd.0);
+            if !parent.is_null() {
+                const SWP: u32 = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020;
+                SetWindowPos(parent, std::ptr::null_mut(), 0, 0, 0, 0, SWP);
+                InvalidateRect(parent, std::ptr::null(), 1);
+                RedrawWindow(parent, std::ptr::null(), std::ptr::null_mut(), FLAGS);
+            }
             DwmFlush();
         }
     });
 }
+
 
 #[cfg(not(windows))]
 fn native_repaint(_win: &tauri::WebviewWindow) {}
@@ -853,19 +901,27 @@ fn schedule_repaint(app: &tauri::AppHandle, allow_nudge: bool) {
                 return;
             }
         }
-        let scale = win.scale_factor().unwrap_or(1.0);
-        if scale <= 0.0 {
-            return;
-        }
-        let _ = win.set_size(LogicalSize::new(w as f64 / scale, (h + 1) as f64 / scale));
+        let _ = win.set_size(PhysicalSize::new(w, h + 1));
         std::thread::sleep(std::time::Duration::from_millis(70));
 
         if let Ok(sz) = win.inner_size() {
             if sz.width == w && sz.height == h + 1 {
-                let _ = win.set_size(LogicalSize::new(w as f64 / scale, h as f64 / scale));
+                let _ = win.set_size(PhysicalSize::new(w, h));
             }
         }
         native_repaint(&win);
+        std::thread::sleep(std::time::Duration::from_millis(380));
+        let still_current = app
+            .try_state::<RepaintState>()
+            .and_then(|s| s.0.lock().ok().map(|g| g.generation == generation))
+            .unwrap_or(false);
+        if still_current && !surface_is_tray(&app) {
+            if let Some(win) = app.get_webview_window("main") {
+                if win.is_visible().unwrap_or(false) && !win.is_minimized().unwrap_or(false) {
+                    native_repaint(&win);
+                }
+            }
+        }
     });
 }
 
@@ -1869,7 +1925,11 @@ fn main() {
                         let full = |w: u32, h: u32| {
                             w * 100 >= ms.width * 95 && h * 100 >= ms.height * 95
                         };
-                        if full(pw, ph) != full(size.width, size.height) {
+                        let prev_area = pw as u64 * ph as u64;
+                        let area = size.width as u64 * size.height as u64;
+                        let drastic = prev_area > 0
+                            && (area * 100 < prev_area * 60 || area * 100 > prev_area * 165);
+                        if full(pw, ph) != full(size.width, size.height) || drastic {
                             schedule_repaint(app, true);
                         }
                     }
