@@ -41,7 +41,7 @@
   },
   "identifier": "my.id.dimzhub.youtube-ringan",
   "productName": "D-Music",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "plugins": {
     "deep-link": {
       "desktop": {

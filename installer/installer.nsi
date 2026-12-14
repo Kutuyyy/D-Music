@@ -4,7 +4,7 @@ Unicode True
 !include "WordFunc.nsh"
 
 !define APPNAME "D-Music"
-!define APPVERSION "1.4.1"
+!define APPVERSION "1.4.2"
 !define EXENAME "D-Music.exe"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\D-Music"
 !define OLD_UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\YouTubeRingan"
@@ -15,7 +15,7 @@ OutFile "D-Music-Setup-${APPVERSION}.exe"
 InstallDir "$LOCALAPPDATA\Programs\D-Music"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-VIProductVersion "1.4.1.0"
+VIProductVersion "1.4.2.0"
 VIAddVersionKey "ProductName" "${APPNAME}"
 VIAddVersionKey "FileVersion" "${APPVERSION}"
 VIAddVersionKey "CompanyName" "Dimz"
@@ -63,12 +63,39 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
+
+Function KillInstallProcesses
+  nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Name 'D-Music','YouTube Ringan','youtube-ringan','yt-dlp','ffmpeg' -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and ($$_.Path -like ($$env:LOCALAPPDATA + '\Programs\D-Music\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\Programs\YouTube Ringan\*')) } | Stop-Process -Force -ErrorAction SilentlyContinue"`
+  Sleep 800
+FunctionEnd
+
+Function EnsureFilesUnlocked
+  StrCpy $2 0
+  unlock_loop:
+    Call KillInstallProcesses
+    Delete "$INSTDIR\${EXENAME}"
+    Delete "$INSTDIR\tools\yt-dlp.exe"
+    Delete "$INSTDIR\tools\ffmpeg.exe"
+    ${IfNot} ${FileExists} "$INSTDIR\tools\ffmpeg.exe"
+    ${AndIfNot} ${FileExists} "$INSTDIR\tools\yt-dlp.exe"
+    ${AndIfNot} ${FileExists} "$INSTDIR\${EXENAME}"
+      Return
+    ${EndIf}
+    IntOp $2 $2 + 1
+    ${If} $2 < 4
+      Sleep 700
+      Goto unlock_loop
+    ${EndIf}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "File D-Music lama masih dipakai program lain (mungkin download sedang berjalan).$\r$\nTutup D-Music dan tunggu download selesai, lalu klik Retry untuk melanjutkan instalasi." IDRETRY unlock_retry
+    Abort "Instalasi dibatalkan: file lama masih terkunci."
+    unlock_retry:
+      StrCpy $2 0
+      Goto unlock_loop
+FunctionEnd
+
 Section "Install"
   DetailPrint "Menutup D-Music versi lama bila sedang berjalan..."
-  nsExec::ExecToLog 'taskkill /IM "${EXENAME}" /F'
-  nsExec::ExecToLog 'taskkill /IM "YouTube Ringan.exe" /F'
-  nsExec::ExecToLog 'taskkill /IM "youtube-ringan.exe" /F'
-  Sleep 600
+  Call EnsureFilesUnlocked
 
   SetOutPath "$INSTDIR"
   Delete "$INSTDIR\${EXENAME}"
@@ -136,9 +163,14 @@ Section "Install"
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
 SectionEnd
 
+
+Function un.KillInstallProcesses
+  nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Name 'D-Music','YouTube Ringan','youtube-ringan','yt-dlp','ffmpeg' -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and ($$_.Path -like ($$env:LOCALAPPDATA + '\Programs\D-Music\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\Programs\YouTube Ringan\*')) } | Stop-Process -Force -ErrorAction SilentlyContinue"`
+  Sleep 800
+FunctionEnd
+
 Section "Uninstall"
-  nsExec::ExecToLog 'taskkill /IM "${EXENAME}" /F'
-  Sleep 400
+  Call un.KillInstallProcesses
   Delete "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk"
   RMDir "$SMPROGRAMS\${APPNAME}"
   Delete "$DESKTOP\${APPNAME}.lnk"

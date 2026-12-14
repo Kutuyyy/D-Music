@@ -1,8 +1,26 @@
 !macro NSIS_HOOK_PREINSTALL
-  nsExec::ExecToLog 'taskkill /IM "D-Music.exe" /F'
-  nsExec::ExecToLog 'taskkill /IM "YouTube Ringan.exe" /F'
-  nsExec::ExecToLog 'taskkill /IM "youtube-ringan.exe" /F'
-  Sleep 600
+  StrCpy $R8 0
+  dm_unlock_loop:
+    nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Name 'D-Music','YouTube Ringan','youtube-ringan','yt-dlp','ffmpeg' -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and ($$_.Path -like ($$env:LOCALAPPDATA + '\Programs\D-Music\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\Programs\YouTube Ringan\*')) } | Stop-Process -Force -ErrorAction SilentlyContinue"`
+    Sleep 800
+    Delete "$LOCALAPPDATA\Programs\D-Music\D-Music.exe"
+    Delete "$LOCALAPPDATA\Programs\D-Music\tools\yt-dlp.exe"
+    Delete "$LOCALAPPDATA\Programs\D-Music\tools\ffmpeg.exe"
+    ${IfNot} ${FileExists} "$LOCALAPPDATA\Programs\D-Music\tools\ffmpeg.exe"
+    ${AndIfNot} ${FileExists} "$LOCALAPPDATA\Programs\D-Music\tools\yt-dlp.exe"
+      Goto dm_unlock_done
+    ${EndIf}
+    IntOp $R8 $R8 + 1
+    ${If} $R8 < 4
+      Sleep 700
+      Goto dm_unlock_loop
+    ${EndIf}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "File D-Music lama masih dipakai program lain (mungkin download sedang berjalan).$\r$\nTutup D-Music dan tunggu download selesai, lalu klik Retry untuk melanjutkan instalasi." IDRETRY dm_unlock_retry
+    Abort "Instalasi dibatalkan: file lama masih terkunci."
+    dm_unlock_retry:
+      StrCpy $R8 0
+      Goto dm_unlock_loop
+  dm_unlock_done:
   ReadRegStr $R9 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\YouTubeRingan" "InstallLocation"
   StrCpy $INSTDIR "$LOCALAPPDATA\Programs\D-Music"
 !macroend
@@ -35,6 +53,8 @@
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
+  nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Name 'D-Music','YouTube Ringan','youtube-ringan','yt-dlp','ffmpeg' -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and ($$_.Path -like ($$env:LOCALAPPDATA + '\Programs\D-Music\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\Programs\YouTube Ringan\*')) } | Stop-Process -Force -ErrorAction SilentlyContinue"`
+  Sleep 800
   DeleteRegKey HKCU "Software\Classes\d-music"
   Delete "$SMPROGRAMS\YouTube Ringan\YouTube Ringan.lnk"
   RMDir "$SMPROGRAMS\YouTube Ringan"

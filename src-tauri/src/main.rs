@@ -156,6 +156,7 @@ fn center_top_on_monitor(win: &tauri::WebviewWindow, logical_w: f64, top_margin_
 }
 
 
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Surface {
     Visible,
@@ -1070,6 +1071,7 @@ window.ytApp = {
   }
 };
 "#;
+
 
 
 fn percent_decode(s: &str) -> String {
