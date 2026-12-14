@@ -562,6 +562,14 @@ fn validate_local_media(
     if !media_extension_ok(&path_canon) {
         return Err("ekstensi file lokal tidak didukung".to_string());
     }
+    let name_ok = path_canon
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(|n| n.contains(&format!("[{video_id}]")))
+        .unwrap_or(false);
+    if !name_ok {
+        return Err("nama file lokal tidak cocok dengan videoId".to_string());
+    }
     Ok(LocalEntry {
         path: path_canon,
         folder: folder_canon,
@@ -714,6 +722,10 @@ async fn set_island_mode(
     restore_width: Option<f64>,
     restore_height: Option<f64>,
 ) -> Result<(), String> {
+    let width = if width.is_finite() { width.clamp(160.0, 2000.0) } else { 260.0 };
+    let height = if height.is_finite() { height.clamp(28.0, 1200.0) } else { 38.0 };
+    let restore_width = restore_width.filter(|v| v.is_finite()).map(|v| v.clamp(520.0, 4000.0));
+    let restore_height = restore_height.filter(|v| v.is_finite()).map(|v| v.clamp(420.0, 3000.0));
     let mut guard = state.0.lock().map_err(|e| e.to_string())?;
     if active {
         guard.pos = win.outer_position().ok();
@@ -762,6 +774,8 @@ async fn set_island_mode(
 
 #[tauri::command]
 fn resize_island(win: tauri::WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    let width = if width.is_finite() { width.clamp(160.0, 2000.0) } else { 260.0 };
+    let height = if height.is_finite() { height.clamp(28.0, 1200.0) } else { 38.0 };
     let scale = win
         .current_monitor()
         .ok()
@@ -872,37 +886,26 @@ async fn check_update(app: tauri::AppHandle) -> Result<String, String> {
             return Ok(None);
         }
         let assets = body["assets"].as_array().cloned().unwrap_or_default();
+        let version = tag.trim_start_matches('v');
         #[cfg(target_os = "macos")]
-        let asset = assets
-            .iter()
-            .find(|a| {
-                a["name"]
-                    .as_str()
-                    .map(|n| n.to_lowercase().ends_with(".dmg"))
-                    .unwrap_or(false)
-            })
-            .ok_or_else(|| "DMG macOS tidak ditemukan di rilis terbaru".to_string())?;
+        let wanted = format!("D-Music_{version}_universal.dmg");
         #[cfg(not(target_os = "macos"))]
+        let wanted = format!("D-Music_{version}_x64-setup.exe");
         let asset = assets
             .iter()
-            .find(|a| {
-                a["name"]
-                    .as_str()
-                    .map(|n| n.to_lowercase().contains("setup") && n.ends_with(".exe"))
-                    .unwrap_or(false)
-            })
-            .or_else(|| {
-                assets.iter().find(|a| {
-                    a["name"]
-                        .as_str()
-                        .map(|n| n.ends_with(".exe"))
-                        .unwrap_or(false)
-                })
-            })
-            .ok_or_else(|| "installer tidak ditemukan di rilis terbaru".to_string())?;
+            .find(|a| a["name"].as_str() == Some(wanted.as_str()))
+            .ok_or_else(|| format!("asset {wanted} tidak ditemukan di rilis terbaru"))?;
         let url = asset["browser_download_url"]
             .as_str()
             .ok_or_else(|| "URL installer kosong".to_string())?;
+        if !url.starts_with("https://github.com/Kutuyyy/D-Music/releases/download/") {
+            return Err("URL installer di luar repo resmi".to_string());
+        }
+        let digest = asset["digest"]
+            .as_str()
+            .and_then(|d| d.strip_prefix("sha256:"))
+            .ok_or_else(|| "digest installer tidak tersedia, update dibatalkan".to_string())?
+            .to_lowercase();
         let mut dl = ureq::get(url)
             .header("User-Agent", "YouTube-Ringan-Updater")
             .call()
@@ -913,9 +916,25 @@ async fn check_update(app: tauri::AppHandle) -> Result<String, String> {
             .limit(200 * 1024 * 1024)
             .read_to_vec()
             .map_err(|e| e.to_string())?;
+        {
+            use sha2::{Digest, Sha256};
+            let actual = format!("{:x}", Sha256::digest(&bytes));
+            if actual != digest {
+                return Err("digest installer tidak cocok, update dibatalkan".to_string());
+            }
+        }
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let update_dir = std::env::temp_dir().join(format!(
+            "d-music-update-{}-{nonce}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&update_dir).map_err(|e| e.to_string())?;
         #[cfg(target_os = "macos")]
         {
-            let path = std::env::temp_dir().join("D-Music.dmg");
+            let path = update_dir.join("D-Music.dmg");
             std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
             std::process::Command::new("open")
                 .arg(&path)
@@ -924,7 +943,7 @@ async fn check_update(app: tauri::AppHandle) -> Result<String, String> {
         }
         #[cfg(not(target_os = "macos"))]
         {
-            let path = std::env::temp_dir().join("D-Music-Setup.exe");
+            let path = update_dir.join("D-Music-Setup.exe");
             std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
             std::process::Command::new(&path)
                 .spawn()
@@ -1148,14 +1167,16 @@ fn parse_playlist_code(raw: &str) -> Option<String> {
         }
         return None;
     }
-    if lower.starts_with("https://music.dimzhub.my.id/p/") {
-        let code = raw["https://music.dimzhub.my.id/p/".len()..]
+    for prefix in ["https://d-music.cv/p/", "https://music.dimzhub.my.id/p/"] {
+        if lower.starts_with(prefix) {
+            let code = raw[prefix.len()..]
             .split(['?', '#', '/'])
             .next()
             .unwrap_or("");
-        let code = percent_decode(code);
-        if valid_playlist_code(&code) {
-            return Some(code);
+            let code = percent_decode(code);
+            if valid_playlist_code(&code) {
+                return Some(code);
+            }
         }
     }
     None
@@ -1252,7 +1273,8 @@ fn main() {
         .manage(Arc::new(DlState {
             queue: Mutex::new(VecDeque::new()),
             running: AtomicBool::new(false),
-            current_child: Mutex::new(None),
+            current_id: Mutex::new(None),
+            current_pid: Mutex::new(None),
             cancelled: Mutex::new(std::collections::HashSet::new()),
         }))
         .invoke_handler(tauri::generate_handler![
@@ -1318,6 +1340,13 @@ fn main() {
                 .always_on_top(true)
                 .resizable(true)
                 .shadow(false)
+                .on_navigation(|url| {
+                    url.scheme() == "https"
+                        && matches!(
+                            url.host_str(),
+                            Some("music.dimzhub.my.id" | "d-music.cv" | "www.d-music.cv")
+                        )
+                })
                 .initialization_script(BRIDGE_JS);
             #[cfg(target_os = "windows")]
             {
@@ -1446,7 +1475,7 @@ fn main() {
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -1478,7 +1507,8 @@ fn dl_preset(item: &DlItem) -> &'static str {
 struct DlState {
     queue: Mutex<VecDeque<DlItem>>,
     running: AtomicBool,
-    current_child: Mutex<Option<Child>>,
+    current_id: Mutex<Option<String>>,
+    current_pid: Mutex<Option<u32>>,
     cancelled: Mutex<std::collections::HashSet<String>>,
 }
 
@@ -1511,9 +1541,6 @@ fn tools_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
         candidates.push(res.join("tools"));
         candidates.push(res);
     }
-    if let Ok(local) = std::env::var("LOCALAPPDATA") {
-        candidates.push(PathBuf::from(local).join("D-Music").join("tools"));
-    }
     candidates
         .into_iter()
         .find(|p| p.join(YT_DLP_NAME).exists())
@@ -1534,17 +1561,22 @@ fn run_download(
     let tools = tools_dir(app).ok_or_else(|| {
         "yt-dlp tidak ditemukan. Pasang ulang aplikasi versi terbaru.".to_string()
     })?;
+    if !valid_video_id(&item.video_id) {
+        return Err("videoId tidak valid".to_string());
+    }
     let mut out_dir = PathBuf::from(&item.folder);
     if let Some(sub) = &item.subfolder {
         let clean = sanitize_folder(sub);
-        if !clean.is_empty() {
+        if !clean.is_empty() && clean != "." && clean != ".." {
             out_dir = out_dir.join(clean);
         }
     }
     std::fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
     let url = format!("https://www.youtube.com/watch?v={}", item.video_id);
     let mut cmd = Command::new(tools.join(YT_DLP_NAME));
-    cmd.arg("--no-playlist")
+    cmd.arg("--ignore-config")
+        .arg("--no-overwrites")
+        .arg("--no-playlist")
         .arg("--newline")
         .arg("--progress")
         .arg("--no-simulate")
@@ -1574,7 +1606,12 @@ fn run_download(
             (_, "high") => ("ba", Some("2")),
             _ => ("ba[abr<=130]/ba", Some("5")),
         };
-        cmd.arg("-f").arg(selector).arg("-x").arg("--audio-format").arg(&item.format);
+        let audio_format = match item.format.as_str() {
+            "m4a" => "m4a",
+            "opus" => "opus",
+            _ => "mp3",
+        };
+        cmd.arg("-f").arg(selector).arg("-x").arg("--audio-format").arg(audio_format);
         if let Some(quality) = mp3_quality {
             cmd.arg("--audio-quality").arg(quality);
         }
@@ -1616,11 +1653,17 @@ fn run_download(
     }
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
     let stdout = child.stdout.take();
-    let state = app.state::<Arc<DlState>>();
-    if let Ok(mut slot) = state.current_child.lock() {
-        let _ = &mut *slot;
+    if let Some(stderr) = child.stderr.take() {
+        std::thread::spawn(move || {
+            for _ in BufReader::new(stderr).lines() {}
+        });
     }
-    drop(state);
+    {
+        let state = app.state::<Arc<DlState>>();
+        if let Ok(mut slot) = state.current_pid.lock() {
+            *slot = Some(child.id());
+        };
+    }
     let mut last_pct = -1.0f64;
     let mut phase = "download";
     let mut final_filepath: Option<String> = None;
@@ -1642,8 +1685,10 @@ fn run_download(
             }
             if let Some(pos) = line.find('%') {
                 let start = line[..pos]
-                    .rfind(|c: char| !(c.is_ascii_digit() || c == '.'))
-                    .map(|i| i + 1)
+                    .char_indices()
+                    .rev()
+                    .find(|(_, c)| !(c.is_ascii_digit() || *c == '.'))
+                    .map(|(i, c)| i + c.len_utf8())
                     .unwrap_or(0);
                 if let Ok(pct) = line[start..pos].trim().parse::<f64>() {
                     if (pct - last_pct).abs() >= 1.0 && phase == "download" {
@@ -1658,6 +1703,12 @@ fn run_download(
         }
     }
     let status = child.wait().map_err(|e| e.to_string())?;
+    {
+        let state = app.state::<Arc<DlState>>();
+        if let Ok(mut slot) = state.current_pid.lock() {
+            *slot = None;
+        };
+    }
     if status.success() {
         Ok((out_dir.to_string_lossy().to_string(), final_filepath))
     } else {
@@ -1669,12 +1720,19 @@ fn dl_worker(app: tauri::AppHandle) {
     let state = app.state::<Arc<DlState>>().inner().clone();
     loop {
         let item = {
-            let mut q = state.queue.lock().unwrap();
+            let mut q = match state.queue.lock() {
+                Ok(q) => q,
+                Err(poisoned) => poisoned.into_inner(),
+            };
             q.pop_front()
         };
         let Some(item) = item else {
             state.running.store(false, Ordering::SeqCst);
-            if !state.queue.lock().unwrap().is_empty()
+            if !state
+                .queue
+                .lock()
+                .map(|q| !q.is_empty())
+                .unwrap_or(false)
                 && state
                     .running
                     .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
@@ -1684,7 +1742,12 @@ fn dl_worker(app: tauri::AppHandle) {
             }
             return;
         };
-        if state.cancelled.lock().unwrap().remove(&item.id) {
+        if state
+            .cancelled
+            .lock()
+            .map(|mut c| c.remove(&item.id))
+            .unwrap_or(false)
+        {
             dl_emit(
                 &app,
                 serde_json::json!({"id": item.id, "status": "cancelled", "pct": 0}),
@@ -1695,7 +1758,14 @@ fn dl_worker(app: tauri::AppHandle) {
             &app,
             serde_json::json!({"id": item.id, "status": "downloading", "pct": 0}),
         );
-        match run_download(&app, &item) {
+        if let Ok(mut slot) = state.current_id.lock() {
+            *slot = Some(item.id.clone());
+        }
+        let result = run_download(&app, &item);
+        if let Ok(mut slot) = state.current_id.lock() {
+            *slot = None;
+        }
+        match result {
             Ok((dir, filepath)) => {
                 if let Some(path) = &filepath {
                     if let Ok(entry) = validate_local_media(&item.video_id, path, &dir) {
@@ -1715,7 +1785,11 @@ fn dl_worker(app: tauri::AppHandle) {
                 );
             }
             Err(e) => {
-                let cancelled = state.cancelled.lock().unwrap().remove(&item.id);
+                let cancelled = state
+                    .cancelled
+                    .lock()
+                    .map(|mut c| c.remove(&item.id))
+                    .unwrap_or(false);
                 dl_emit(
                     &app,
                     serde_json::json!({
@@ -1736,10 +1810,42 @@ fn dl_enqueue(
     state: tauri::State<'_, Arc<DlState>>,
     items: Vec<DlItem>,
 ) -> Result<usize, String> {
-    let n = items.len();
+    if items.len() > 100 {
+        return Err("terlalu banyak item download sekaligus".to_string());
+    }
+    let mut clean_items: Vec<DlItem> = Vec::with_capacity(items.len());
+    for mut it in items {
+        if !valid_video_id(&it.video_id) {
+            return Err("videoId tidak valid".to_string());
+        }
+        if it.id.is_empty() || it.id.len() > 64 || it.title.len() > 300 {
+            return Err("item download tidak valid".to_string());
+        }
+        it.kind = it.kind.trim().to_lowercase();
+        it.format = it.format.trim().to_lowercase();
+        let format_ok = match it.kind.as_str() {
+            "audio" => matches!(it.format.as_str(), "mp3" | "m4a" | "opus"),
+            "video" => matches!(it.format.as_str(), "1080" | "720" | "480" | "360"),
+            _ => false,
+        };
+        if !format_ok {
+            return Err("format download tidak didukung".to_string());
+        }
+        if it.folder.trim().is_empty()
+            || it.folder.len() > 1000
+            || it.folder.chars().any(|c| c.is_control())
+        {
+            return Err("folder download tidak valid".to_string());
+        }
+        clean_items.push(it);
+    }
+    let n = clean_items.len();
     {
         let mut q = state.queue.lock().map_err(|e| e.to_string())?;
-        for it in items {
+        if q.len() + n > 200 {
+            return Err("antrean download penuh".to_string());
+        }
+        for it in clean_items {
             q.push_back(it);
         }
     }
@@ -1756,22 +1862,36 @@ fn dl_enqueue(
 
 #[tauri::command]
 fn dl_cancel(state: tauri::State<'_, Arc<DlState>>, id: String) -> Result<(), String> {
-    state
-        .cancelled
-        .lock()
-        .map_err(|e| e.to_string())?
-        .insert(id);
-    #[cfg(target_os = "windows")]
     {
-        use std::os::windows::process::CommandExt;
-        let _ = Command::new("taskkill")
-            .args(["/IM", "yt-dlp.exe", "/F"])
-            .creation_flags(0x0800_0000)
-            .output();
+        let mut cancelled = state.cancelled.lock().map_err(|e| e.to_string())?;
+        if cancelled.len() > 1000 {
+            cancelled.clear();
+        }
+        cancelled.insert(id.clone());
     }
-    #[cfg(target_os = "macos")]
-    {
-        let _ = Command::new("pkill").args(["-x", "yt-dlp"]).output();
+    let is_current = state
+        .current_id
+        .lock()
+        .map(|slot| slot.as_deref() == Some(id.as_str()))
+        .unwrap_or(false);
+    if is_current {
+        let pid = state.current_pid.lock().ok().and_then(|slot| *slot);
+        if let Some(pid) = pid {
+            #[cfg(target_os = "windows")]
+            {
+                use std::os::windows::process::CommandExt;
+                let _ = Command::new("taskkill")
+                    .args(["/PID", &pid.to_string(), "/T", "/F"])
+                    .creation_flags(0x0800_0000)
+                    .output();
+            }
+            #[cfg(target_os = "macos")]
+            {
+                let _ = Command::new("kill")
+                    .args(["-TERM", &pid.to_string()])
+                    .output();
+            }
+        }
     }
     Ok(())
 }
@@ -1838,7 +1958,15 @@ fn dl_pick_folder() -> Option<String> {
 
 #[tauri::command]
 fn dl_open_folder(path: String) -> Result<(), String> {
+    if path.len() > 1000 || path.chars().any(|c| c.is_control()) {
+        return Err("path tidak valid".to_string());
+    }
     let _ = std::fs::create_dir_all(&path);
+    let canon = std::fs::canonicalize(&path).map_err(|_| "folder tidak ditemukan".to_string())?;
+    if !canon.is_dir() {
+        return Err("path bukan folder".to_string());
+    }
+    let path = canon.to_string_lossy().to_string();
     #[cfg(target_os = "windows")]
     {
         Command::new("explorer")
@@ -1863,6 +1991,8 @@ fn dl_tools_ready(app: tauri::AppHandle) -> bool {
 
 #[tauri::command]
 fn yt_search(query: String, continuation: Option<String>) -> Result<serde_json::Value, String> {
+    let query: String = query.chars().take(200).collect();
+    let continuation = continuation.map(|c| c.chars().take(2000).collect::<String>());
     let body = serde_json::json!({
         "context": {"client": {
             "clientName": "WEB",
@@ -1882,7 +2012,12 @@ fn yt_search(query: String, continuation: Option<String>) -> Result<serde_json::
             "continuation": cont
         });
     }
-    let mut resp = ureq::post("https://www.youtube.com/youtubei/v1/search?prettyPrint=false")
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(15)))
+        .build()
+        .into();
+    let mut resp = agent
+        .post("https://www.youtube.com/youtubei/v1/search?prettyPrint=false")
         .header("Content-Type", "application/json")
         .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")
         .send_json(&body)
@@ -1949,7 +2084,19 @@ fn yt_search(query: String, continuation: Option<String>) -> Result<serde_json::
 
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
-    if !url.starts_with("https://") {
+    if !url.starts_with("https://")
+        || url.len() > 2000
+        || url
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '"' | '\'' | '`' | '^' | '<' | '>'))
+    {
+        return Err("URL tidak valid".to_string());
+    }
+    let host = url["https://".len()..]
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("");
+    if host.is_empty() || !host.contains('.') || host.contains('@') {
         return Err("URL tidak valid".to_string());
     }
     #[cfg(target_os = "windows")]

@@ -14,36 +14,41 @@ jobs:
     outputs:
       artifact-id: ${{ steps.upload-windows.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Cache Rust
-        uses: swatinem/rust-cache@v2
+        uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
 
       - name: Install Tauri CLI
-        run: npm install -g @tauri-apps/cli@^2
+        run: npm install -g @tauri-apps/cli@2.13.1
 
       - name: Unduh yt-dlp + ffmpeg (downloader)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force tools | Out-Null
-          Invoke-WebRequest https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe -OutFile tools/yt-dlp.exe
+          $ytdlpVer = "2026.12.12"
+          Invoke-WebRequest "https://github.com/yt-dlp/yt-dlp/releases/download/$ytdlpVer/yt-dlp.exe" -OutFile tools/yt-dlp.exe
+          Invoke-WebRequest "https://github.com/yt-dlp/yt-dlp/releases/download/$ytdlpVer/SHA2-256SUMS" -OutFile SHA2-256SUMS
+          $expected = (Select-String -Path SHA2-256SUMS -Pattern ' yt-dlp\.exe$').Line.Split(' ')[0]
+          $actual = (Get-FileHash tools/yt-dlp.exe -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) { throw "SHA-256 yt-dlp.exe tidak cocok" }
           Invoke-WebRequest https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip -OutFile ffmpeg.zip
           Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-extract -Force
           $ff = Get-ChildItem ffmpeg-extract -Recurse -Filter ffmpeg.exe | Select-Object -First 1
           Copy-Item $ff.FullName tools/ffmpeg.exe
 
       - name: Build aplikasi Windows
-        run: tauri build --target x86_64-pc-windows-msvc
+        run: tauri build --target x86_64-pc-windows-msvc -- --locked
 
       - name: Siapkan asset rilis Windows
         shell: pwsh
@@ -52,7 +57,7 @@ jobs:
 
       - name: Upload installer
         id: upload-windows
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: D-Music-Windows
           path: |
@@ -62,7 +67,7 @@ jobs:
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: |
             src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
@@ -71,30 +76,35 @@ jobs:
   build-macos:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Rust universal
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
 
       - name: Cache Rust
-        uses: swatinem/rust-cache@v2
+        uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
 
       - name: Install Tauri CLI
-        run: npm install -g @tauri-apps/cli@^2
+        run: npm install -g @tauri-apps/cli@2.13.1
 
       - name: Unduh yt-dlp + ffmpeg macOS universal (downloader)
         run: |
           mkdir -p tools
-          curl -fL --retry 3 -o tools/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos
+          YTDLP_VER="2026.12.12"
+          curl -fL --retry 3 -o tools/yt-dlp "https://github.com/yt-dlp/yt-dlp/releases/download/$YTDLP_VER/yt-dlp_macos"
+          curl -fL --retry 3 -o SHA2-256SUMS "https://github.com/yt-dlp/yt-dlp/releases/download/$YTDLP_VER/SHA2-256SUMS"
+          expected=$(grep ' yt-dlp_macos$' SHA2-256SUMS | cut -d' ' -f1)
+          actual=$(shasum -a 256 tools/yt-dlp | cut -d' ' -f1)
+          if [ "$actual" != "$expected" ]; then echo "SHA-256 yt-dlp_macos tidak cocok"; exit 1; fi
           chmod +x tools/yt-dlp
           for arch in arm64 amd64; do
             curl -fL --retry 3 -o "ffmpeg-$arch.zip" "https://ffmpeg.martin-riedl.de/redirect/latest/macos/$arch/release/ffmpeg.zip"
@@ -109,7 +119,7 @@ jobs:
           file tools/yt-dlp tools/ffmpeg
 
       - name: Build aplikasi macOS universal
-        run: tauri build --target universal-apple-darwin --bundles app
+        run: tauri build --target universal-apple-darwin --bundles app -- --locked
 
       - name: Ad-hoc sign D-Music.app
         run: |
@@ -137,7 +147,7 @@ jobs:
           ls -lh D-Music_*
 
       - name: Upload DMG macOS
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: D-Music-macOS
           path: |
@@ -147,7 +157,7 @@ jobs:
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: |
             D-Music_*_universal.dmg
@@ -175,7 +185,7 @@ jobs:
 
       - name: Submit signing request ke SignPath
         if: steps.check.outputs.enabled == 'true'
-        uses: signpath/github-action-submit-signing-request@v3
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
           organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
@@ -193,6 +203,6 @@ jobs:
         run: |
           set -e
           find signed -type f -name '*.exe' -print
-          for f in $(find signed -type f -name '*.exe'); do
+          find signed -type f -name '*.exe' -print0 | while IFS= read -r -d '' f; do
             gh release upload "$GITHUB_REF_NAME" "$f" --clobber --repo "$GITHUB_REPOSITORY"
           done

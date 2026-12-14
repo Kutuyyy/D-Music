@@ -3,7 +3,6 @@
   "description": "Izin jendela utama + halaman player online (tombol pin/minimize/close, drag, ubah ukuran, Dynamic Island)",
   "identifier": "default",
   "permissions": [
-    "core:default",
     "core:window:allow-minimize",
     "core:window:allow-maximize",
     "core:window:allow-unmaximize",
@@ -40,7 +39,7 @@
   "remote": {
     "urls": [
       "https://music.dimzhub.my.id/*",
-      "http://127.0.0.1:8789/*"
+      "https://d-music.cv/*"
     ]
   },
   "windows": [
