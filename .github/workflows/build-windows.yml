@@ -106,15 +106,30 @@ jobs:
           file tools/yt-dlp tools/ffmpeg
 
       - name: Build aplikasi macOS universal
-        run: tauri build --target universal-apple-darwin
+        run: tauri build --target universal-apple-darwin --bundles app
+
+      - name: Ad-hoc sign D-Music.app
+        run: |
+          set -e
+          app="src-tauri/target/universal-apple-darwin/release/bundle/macos/D-Music.app"
+          for tool in "$app/Contents/Resources/tools/yt-dlp" "$app/Contents/Resources/tools/ffmpeg"; do
+            if [ -f "$tool" ]; then codesign --force --sign - "$tool"; fi
+          done
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv --verbose=4 "$app" 2>&1 | head -20
 
       - name: Siapkan asset rilis macOS
         run: |
           set -e
           bundle="src-tauri/target/universal-apple-darwin/release/bundle"
           ls -R "$bundle"
-          dmg=$(find "$bundle/dmg" -name "*.dmg" | head -1)
-          cp "$dmg" "D-Music_${GITHUB_REF_NAME#v}_universal.dmg"
+          staging="dmg-staging"
+          rm -rf "$staging"
+          mkdir -p "$staging"
+          ditto "$bundle/macos/D-Music.app" "$staging/D-Music.app"
+          ln -s /Applications "$staging/Applications"
+          hdiutil create -volname "D-Music" -srcfolder "$staging" -ov -format UDZO "D-Music_${GITHUB_REF_NAME#v}_universal.dmg"
           ditto -c -k --keepParent "$bundle/macos/D-Music.app" "D-Music_${GITHUB_REF_NAME#v}_universal.app.zip"
           ls -lh D-Music_*
 

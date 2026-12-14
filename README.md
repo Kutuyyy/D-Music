@@ -98,11 +98,15 @@ installer akan menawarkannya.
    [Releases](https://github.com/Kutuyyy/D-Music/releases/latest).
    Satu DMG untuk Mac Intel dan Apple Silicon.
 2. Buka DMG-nya, seret D-Music ke folder Applications.
-3. Pertama kali membuka, klik kanan ikon D-Music lalu pilih **Open**,
-   dan konfirmasi sekali lagi. Langkah ini perlu karena aplikasi belum
-   dinotarisasi Apple; sesudah itu D-Music terbuka seperti biasa.
-   Ikon D-Music juga tinggal di menu bar untuk membuka jendela,
-   Dynamic Island, dan Quit.
+3. Pertama kali membuka, klik kanan ikon D-Music di Applications lalu
+   pilih **Open**, dan konfirmasi **Open** sekali lagi. Langkah ini perlu
+   karena aplikasi belum dinotarisasi Apple; sesudah itu D-Music terbuka
+   seperti biasa. Ikon D-Music juga tinggal di menu bar untuk membuka
+   jendela, Dynamic Island, dan Quit.
+4. Kalau macOS tetap menolak, buka **System Settings > Privacy &
+   Security**, gulir ke bawah, lalu klik **Open Anyway** di samping
+   keterangan D-Music. Jalan pintas lewat Terminal:
+   `xattr -cr /Applications/D-Music.app`, lalu buka aplikasinya lagi.
 
 ## Cara pakai singkat
 
