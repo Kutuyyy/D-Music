@@ -1,9 +1,13 @@
 fn main() {
+
     tauri_build::try_build(
         tauri_build::Attributes::new().app_manifest(
             tauri_build::AppManifest::new().commands(&[
                 "set_island_mode",
                 "resize_island",
+                "toggle_fullscreen",
+                "exit_fullscreen",
+                "is_fullscreen",
                 "set_background_prefs",
                 "get_version",
                 "check_update",

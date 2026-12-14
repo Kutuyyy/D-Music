@@ -225,6 +225,12 @@
           "markdownDescription": "Enables the dl_tools_ready command without any pre-configured scope."
         },
         {
+          "description": "Enables the exit_fullscreen command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-exit-fullscreen",
+          "markdownDescription": "Enables the exit_fullscreen command without any pre-configured scope."
+        },
+        {
           "description": "Enables the find_local_media command without any pre-configured scope.",
           "type": "string",
           "const": "allow-find-local-media",
@@ -241,6 +247,12 @@
           "type": "string",
           "const": "allow-get-version",
           "markdownDescription": "Enables the get_version command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the is_fullscreen command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-is-fullscreen",
+          "markdownDescription": "Enables the is_fullscreen command without any pre-configured scope."
         },
         {
           "description": "Enables the local_media_url command without any pre-configured scope.",
@@ -303,6 +315,12 @@
           "markdownDescription": "Enables the set_runtime_state command without any pre-configured scope."
         },
         {
+          "description": "Enables the toggle_fullscreen command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-toggle-fullscreen",
+          "markdownDescription": "Enables the toggle_fullscreen command without any pre-configured scope."
+        },
+        {
           "description": "Enables the yt_search command without any pre-configured scope.",
           "type": "string",
           "const": "allow-yt-search",
@@ -357,6 +375,12 @@
           "markdownDescription": "Denies the dl_tools_ready command without any pre-configured scope."
         },
         {
+          "description": "Denies the exit_fullscreen command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-exit-fullscreen",
+          "markdownDescription": "Denies the exit_fullscreen command without any pre-configured scope."
+        },
+        {
           "description": "Denies the find_local_media command without any pre-configured scope.",
           "type": "string",
           "const": "deny-find-local-media",
@@ -373,6 +397,12 @@
           "type": "string",
           "const": "deny-get-version",
           "markdownDescription": "Denies the get_version command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the is_fullscreen command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-is-fullscreen",
+          "markdownDescription": "Denies the is_fullscreen command without any pre-configured scope."
         },
         {
           "description": "Denies the local_media_url command without any pre-configured scope.",
@@ -433,6 +463,12 @@
           "type": "string",
           "const": "deny-set-runtime-state",
           "markdownDescription": "Denies the set_runtime_state command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the toggle_fullscreen command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-toggle-fullscreen",
+          "markdownDescription": "Denies the toggle_fullscreen command without any pre-configured scope."
         },
         {
           "description": "Denies the yt_search command without any pre-configured scope.",

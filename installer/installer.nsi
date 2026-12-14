@@ -4,7 +4,7 @@ Unicode True
 !include "WordFunc.nsh"
 
 !define APPNAME "D-Music"
-!define APPVERSION "1.4.5"
+!define APPVERSION "1.4.6"
 !define EXENAME "D-Music.exe"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\D-Music"
 !define OLD_UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\YouTubeRingan"
@@ -15,7 +15,7 @@ OutFile "D-Music-Setup-${APPVERSION}.exe"
 InstallDir "$LOCALAPPDATA\Programs\D-Music"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-VIProductVersion "1.4.5.0"
+VIProductVersion "1.4.6.0"
 VIAddVersionKey "ProductName" "${APPNAME}"
 VIAddVersionKey "FileVersion" "${APPVERSION}"
 VIAddVersionKey "CompanyName" "Dimz"
@@ -34,6 +34,7 @@ VIAddVersionKey "CompanyName" "Dimz"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Indonesian"
+
 
 Var OldInstallDir
 
@@ -61,6 +62,7 @@ Function .onInit
     Abort
   ${EndIf}
 FunctionEnd
+
 
 Function KillInstallProcesses
   nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Name 'D-Music','YouTube Ringan','youtube-ringan','yt-dlp','ffmpeg' -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and ($$_.Path -like ($$env:LOCALAPPDATA + '\Programs\D-Music\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\Programs\YouTube Ringan\*')) } | Stop-Process -Force -ErrorAction SilentlyContinue"`
@@ -160,6 +162,7 @@ Section "Install"
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
 SectionEnd
+
 
 Function un.KillInstallProcesses
   nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Name 'D-Music','YouTube Ringan','youtube-ringan','yt-dlp','ffmpeg' -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and ($$_.Path -like ($$env:LOCALAPPDATA + '\Programs\D-Music\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\Programs\YouTube Ringan\*')) } | Stop-Process -Force -ErrorAction SilentlyContinue"`
