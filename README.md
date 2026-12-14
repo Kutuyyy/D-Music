@@ -16,8 +16,14 @@ langsung dari satu jendela kecil yang selalu siap di atas aplikasi lain.
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%20%2B%20Rust-orange?style=flat-square)](https://tauri.app)
 [![License](https://img.shields.io/badge/license-MIT%20(shell)%20%2F%20UI%20proprietary-green?style=flat-square)](LICENSE)
 
-[Website](https://music.dimzhub.my.id) ·
-[Web App](https://music.dimzhub.my.id/?app=1) ·
+### [d-music.cv](https://d-music.cv)
+
+**Website resmi D-Music.** Unduh aplikasinya, coba web app-nya langsung
+dari browser, dan lihat hasil benchmark-nya, semua dari satu tempat.
+
+[Website](https://d-music.cv) ·
+[Web App](https://d-music.cv/?app=1) ·
+[Benchmark](https://d-music.cv/benchmark) ·
 [Unduh versi terbaru](https://github.com/Kutuyyy/D-Music/releases/latest) ·
 [Laporkan bug](https://github.com/Kutuyyy/D-Music/issues) ·
 [Donate](https://saweria.co/dimzhub)
@@ -88,6 +94,32 @@ yaitu memutar dan menyimpan musikmu dengan nyaman.
 - Folder tujuan rapi per playlist di `Downloads\D-Music`, dan bisa
   dipilih sendiri.
 
+## Benchmark
+
+Memutar lagu yang sama selama 60 detik, diukur dari median private
+memory **seluruh proses** tiap aplikasi (bukan proses utamanya saja),
+satu kali jalan pada 14 Desember 2026:
+
+| Aplikasi | RAM | CPU |
+| --- | ---: | ---: |
+| **D-Music** | **351,8 MB** | **0,13%** |
+| Spotify | 708,9 MB | 0,35% |
+| YouTube (Brave) | 867,4 MB | 0,56% |
+| YouTube Music (Brave) | 882,0 MB | 0,11% |
+| YouTube (Chrome) | 906,1 MB | 0,53% |
+| YouTube Music (Chrome) | 951,8 MB | 0,17% |
+
+Artinya D-Music memakai RAM **sekitar 2x lebih ringan dari Spotify** dan
+**2,4 sampai 2,7x lebih ringan dari YouTube di browser**, hemat 50
+sampai 63%. Grafik, tabel lengkap, cara mengukur, data mentah per detik,
+dan paket benchmark yang bisa kamu jalankan sendiri ada di
+[d-music.cv/benchmark](https://d-music.cv/benchmark).
+
+Transparansi keamanan: installer D-Music 1.4.2 dipindai
+[VirusTotal](https://www.virustotal.com/gui/file/b549fae39f4e2a09c3f4af10882e35bcacb5834b196239a46d694381edc6c66a)
+dengan hasil 1 dari 66 mesin menandai (Trapmine, skor machine learning
+untuk installer baru yang belum ditandatangani); 65 mesin lain bersih.
+
 ## Instalasi
 
 ### Windows
@@ -125,7 +157,7 @@ installer akan menawarkannya.
 
 ![Panduan membuka D-Music di macOS](docs/panduan-mac-d-music.png)
 
-Tidak mau install? [Web App](https://music.dimzhub.my.id/?app=1) bisa
+Tidak mau install? [Web App](https://d-music.cv/?app=1) bisa
 langsung dipakai dari browser.
 
 ## Cara pakai singkat
@@ -152,7 +184,7 @@ langsung dipakai dari browser.
   [ffmpeg](https://ffmpeg.org) terbundel untuk mengunduh dan mengonversi
   audio/video.
 - Antarmuka web yang dimuat dari server resmi
-  [music.dimzhub.my.id](https://music.dimzhub.my.id), sehingga perbaikan
+  [d-music.cv](https://d-music.cv), sehingga perbaikan
   tampilan bisa dirilis tanpa pengguna memasang ulang aplikasi.
 
 ## Build dari sumber
@@ -191,7 +223,7 @@ service, and the application can be uninstalled through Windows Settings.
 
 Kode shell desktop D-Music berlisensi MIT. Antarmuka, nama, logo, dan
 workflow D-Music bersifat proprietary; antarmukanya dimuat dari server
-resmi D-Music di music.dimzhub.my.id.
+resmi D-Music di d-music.cv.
 Lihat [LICENSE](LICENSE). yt-dlp dan ffmpeg adalah proyek open source
 dengan lisensinya masing-masing.
 

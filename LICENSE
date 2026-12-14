@@ -29,7 +29,7 @@ in this repository. It does not apply to the following, which remain
 proprietary, with all rights reserved:
 
 - The D-Music user interface. It is not included in this repository and is
-  loaded from the official D-Music server at music.dimzhub.my.id.
+  loaded from the official D-Music server at d-music.cv.
 - The "D-Music" name, the D-Music logo, and other brand assets.
 - The GitHub Actions workflows in .github/workflows/.
 
