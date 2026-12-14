@@ -156,7 +156,6 @@ fn center_top_on_monitor(win: &tauri::WebviewWindow, logical_w: f64, top_margin_
 }
 
 
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Surface {
     Visible,
@@ -1072,6 +1071,141 @@ window.ytApp = {
 };
 "#;
 
+
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                if let Ok(v) = u8::from_str_radix(hex, 16) {
+                    out.push(v);
+                    i += 3;
+                    continue;
+                }
+            }
+        }
+        out.push(if bytes[i] == b'+' { b' ' } else { bytes[i] });
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn percent_encode(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn valid_playlist_code(code: &str) -> bool {
+    !code.is_empty()
+        && code.len() <= 20_000
+        && code
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '+' | '/' | '='))
+}
+
+fn parse_playlist_code(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    let lower = raw.to_lowercase();
+    if let Some(qpos) = raw.find('?') {
+        for pair in raw[qpos + 1..].split('&') {
+            if let Some(v) = pair.strip_prefix("playlist=") {
+                let code = percent_decode(v);
+                if valid_playlist_code(&code) {
+                    return Some(code);
+                }
+            }
+        }
+    }
+    if let Some(rest) = lower.strip_prefix("d-music://") {
+        let rest = &raw[raw.len() - rest.len()..];
+        let path = rest.split(['?', '#']).next().unwrap_or("");
+        let mut parts = path.split('/').filter(|s| !s.is_empty());
+        match (parts.next(), parts.next()) {
+            (Some("playlist"), Some(code)) => {
+                let code = percent_decode(code);
+                if valid_playlist_code(&code) {
+                    return Some(code);
+                }
+            }
+            (Some("open"), Some(code)) => {
+                let code = percent_decode(code);
+                if valid_playlist_code(&code) {
+                    return Some(code);
+                }
+            }
+            _ => {}
+        }
+        return None;
+    }
+    if lower.starts_with("https://music.dimzhub.my.id/p/") {
+        let code = raw["https://music.dimzhub.my.id/p/".len()..]
+            .split(['?', '#', '/'])
+            .next()
+            .unwrap_or("");
+        let code = percent_decode(code);
+        if valid_playlist_code(&code) {
+            return Some(code);
+        }
+    }
+    None
+}
+
+fn deep_link_from_args(args: &[String]) -> Option<String> {
+    args.iter().find_map(|a| parse_playlist_code(a))
+}
+
+fn deliver_playlist_code(app: &tauri::AppHandle, code: String) {
+    show_main_window(app);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        for delay_ms in [0u64, 800, 2000, 4000, 7000] {
+            if delay_ms > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+            }
+            let Some(win) = app.get_webview_window("main") else {
+                return;
+            };
+            let code_json = serde_json::to_string(&code).unwrap_or_else(|_| "\"\"".into());
+            let url_json = serde_json::to_string(&format!("d-music://playlist/{code}"))
+                .unwrap_or_else(|_| "\"\"".into());
+            let js = format!(
+                "(function(){{var c={code_json};\
+                 if(window.__dmDeepLinkHandledCode===c)return;\
+                 try{{var q=new URLSearchParams(location.search).get('playlist');\
+                 if(q===c&&location.pathname.indexOf('/app')===0){{window.__dmDeepLinkHandledCode=c;return;}}}}catch(e){{}}\
+                 if(typeof window.__dmDeepLink==='function'){{\
+                   try{{var r=window.__dmDeepLink({{type:'playlist',code:c,url:{url_json}}});\
+                   if(r!==false){{window.__dmDeepLinkHandledCode=c;return;}}}}catch(e){{}}\
+                 }}\
+                 if(typeof window.__dmOpenPlaylist==='function'){{\
+                   try{{var r2=window.__dmOpenPlaylist(c);\
+                   if(r2!==false){{window.__dmDeepLinkHandledCode=c;return;}}}}catch(e){{}}\
+                 }}\
+                 if(document.readyState==='complete'){{\
+                   window.__dmDeepLinkHandledCode=c;\
+                   location.href='https://music.dimzhub.my.id/app?playlist='+encodeURIComponent(c);\
+                 }}}})()"
+            );
+            let _ = win.eval(&js);
+        }
+    });
+}
+
+fn handle_deep_link_url(app: &tauri::AppHandle, raw: &str) {
+    if let Some(code) = parse_playlist_code(raw) {
+        deliver_playlist_code(app, code);
+    }
+}
+
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.show();
@@ -1083,7 +1217,15 @@ fn show_main_window(app: &tauri::AppHandle) {
 }
 
 fn main() {
+    let startup_code = deep_link_from_args(&std::env::args().collect::<Vec<_>>());
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            match deep_link_from_args(&args) {
+                Some(code) => deliver_playlist_code(app, code),
+                None => show_main_window(app),
+            }
+        }))
+        .plugin(tauri_plugin_deep_link::init())
         .manage(IslandState(Mutex::new(SavedBounds {
             pos: None,
             width: 1000.0,
@@ -1135,14 +1277,36 @@ fn main() {
             local_media_url,
             find_local_media
         ])
-        .setup(|app| {
+        .setup(move |app| {
             let perf_mode = read_perf_mode(Some(app.handle()));
             if let Some(rt) = app.try_state::<RuntimeState>() {
                 if let Ok(mut guard) = rt.0.lock() {
                     guard.perf_mode = perf_mode.clone();
                 }
             }
-            let url: tauri::Url = APP_URL.parse().expect("APP_URL tidak valid");
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let handle = app.handle().clone();
+                app.deep_link().on_open_url(move |event| {
+                    for url in event.urls() {
+                        handle_deep_link_url(&handle, url.as_str());
+                    }
+                });
+                if let Ok(Some(urls)) = app.deep_link().get_current() {
+                    for url in urls {
+                        handle_deep_link_url(app.handle(), url.as_str());
+                    }
+                }
+                #[cfg(any(target_os = "windows", target_os = "linux"))]
+                {
+                    let _ = app.deep_link().register_all();
+                }
+            }
+            let initial_url = match &startup_code {
+                Some(code) => format!("{APP_URL}?playlist={}", percent_encode(code)),
+                None => APP_URL.to_string(),
+            };
+            let url: tauri::Url = initial_url.parse().expect("APP_URL tidak valid");
             let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                 .title("D-Music")
                 .inner_size(1000.0, 800.0)

@@ -4,17 +4,18 @@ Unicode True
 !include "WordFunc.nsh"
 
 !define APPNAME "D-Music"
-!define APPVERSION "1.4.0"
+!define APPVERSION "1.4.1"
 !define EXENAME "D-Music.exe"
-!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\YouTubeRingan"
+!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\D-Music"
+!define OLD_UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\YouTubeRingan"
+!define PROTOCOL_KEY "Software\Classes\d-music"
 
 Name "${APPNAME} ${APPVERSION}"
 OutFile "D-Music-Setup-${APPVERSION}.exe"
 InstallDir "$LOCALAPPDATA\Programs\D-Music"
-InstallDirRegKey HKCU "${UNINSTALL_KEY}" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-VIProductVersion "1.4.0.0"
+VIProductVersion "1.4.1.0"
 VIAddVersionKey "ProductName" "${APPNAME}"
 VIAddVersionKey "FileVersion" "${APPVERSION}"
 VIAddVersionKey "CompanyName" "Dimz"
@@ -35,14 +36,24 @@ VIAddVersionKey "CompanyName" "Dimz"
 !insertmacro MUI_LANGUAGE "Indonesian"
 
 
+Var OldInstallDir
+
 Function .onInit
+  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\D-Music"
+  ReadRegStr $OldInstallDir HKCU "${OLD_UNINSTALL_KEY}" "InstallLocation"
+  ${If} $OldInstallDir == ""
+    ReadRegStr $OldInstallDir HKCU "${UNINSTALL_KEY}" "InstallLocation"
+  ${EndIf}
   ReadRegStr $0 HKCU "${UNINSTALL_KEY}" "DisplayVersion"
+  ${If} $0 == ""
+    ReadRegStr $0 HKCU "${OLD_UNINSTALL_KEY}" "DisplayVersion"
+  ${EndIf}
   ${If} $0 == ""
     Return
   ${EndIf}
   ${VersionCompare} $0 "${APPVERSION}" $1
   ${If} $1 == 2
-    MessageBox MB_OK|MB_ICONINFORMATION "D-Music $0 terpasang di komputer ini.$\r$\nInstaller ini akan memperbaruinya ke versi ${APPVERSION} di folder yang sama." /SD IDOK
+    MessageBox MB_OK|MB_ICONINFORMATION "D-Music $0 terpasang di komputer ini.$\r$\nInstaller ini akan memperbaruinya ke versi ${APPVERSION} di folder $LOCALAPPDATA\Programs\D-Music." /SD IDOK
   ${ElseIf} $1 == 0
     MessageBox MB_YESNO|MB_ICONQUESTION "D-Music ${APPVERSION} sudah terpasang.$\r$\nPasang ulang (repair) versi yang sama?" /SD IDYES IDYES +2
     Abort
@@ -83,6 +94,33 @@ Section "Install"
     ${EndIf}
   ${EndIf}
 
+  WriteRegStr HKCU "${PROTOCOL_KEY}" "" "URL:D-Music Protocol"
+  WriteRegStr HKCU "${PROTOCOL_KEY}" "URL Protocol" ""
+  WriteRegStr HKCU "${PROTOCOL_KEY}\DefaultIcon" "" "$INSTDIR\${EXENAME},0"
+  WriteRegStr HKCU "${PROTOCOL_KEY}\shell\open\command" "" '"$INSTDIR\${EXENAME}" "%1"'
+
+  Delete "$SMPROGRAMS\YouTube Ringan\YouTube Ringan.lnk"
+  Delete "$SMPROGRAMS\YouTube Ringan\D-Music.lnk"
+  RMDir "$SMPROGRAMS\YouTube Ringan"
+  Delete "$DESKTOP\YouTube Ringan.lnk"
+  ${If} $OldInstallDir != ""
+  ${AndIf} $OldInstallDir != $INSTDIR
+    DetailPrint "Memindahkan instalasi lama dari $OldInstallDir ..."
+    ${If} $OldInstallDir == "$LOCALAPPDATA\Programs\YouTube Ringan"
+      RMDir /r "$OldInstallDir"
+    ${Else}
+      Delete "$OldInstallDir\${EXENAME}"
+      Delete "$OldInstallDir\YouTube Ringan.exe"
+      Delete "$OldInstallDir\youtube-ringan.exe"
+      Delete "$OldInstallDir\tools\yt-dlp.exe"
+      Delete "$OldInstallDir\tools\ffmpeg.exe"
+      RMDir "$OldInstallDir\tools"
+      Delete "$OldInstallDir\Uninstall.exe"
+      RMDir "$OldInstallDir"
+    ${EndIf}
+  ${EndIf}
+  DeleteRegKey HKCU "${OLD_UNINSTALL_KEY}"
+
   CreateDirectory "$SMPROGRAMS\${APPNAME}"
   CreateShortcut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\${EXENAME}" ""
   CreateShortcut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${EXENAME}" ""
@@ -111,4 +149,9 @@ Section "Uninstall"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
+  DeleteRegKey HKCU "${OLD_UNINSTALL_KEY}"
+  DeleteRegKey HKCU "${PROTOCOL_KEY}"
+  Delete "$SMPROGRAMS\YouTube Ringan\YouTube Ringan.lnk"
+  RMDir "$SMPROGRAMS\YouTube Ringan"
+  Delete "$DESKTOP\YouTube Ringan.lnk"
 SectionEnd

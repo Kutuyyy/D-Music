@@ -27,7 +27,8 @@
     ],
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerHooks": "../installer/nsis-hooks.nsh"
       },
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
@@ -40,5 +41,14 @@
   },
   "identifier": "my.id.dimzhub.youtube-ringan",
   "productName": "D-Music",
-  "version": "1.4.0"
+  "version": "1.4.1",
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "d-music"
+        ]
+      }
+    }
+  }
 }

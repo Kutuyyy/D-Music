@@ -1,6 +1,6 @@
 [package]
 name = "youtube-ringan"
-version = "1.4.0"
+version = "1.4.1"
 description = "D-Music — floating player musik & video (Rust/Tauri)"
 authors = ["Dimz"]
 edition = "2021"
@@ -13,6 +13,8 @@ tauri = { version = "2", features = ["tray-icon", "protocol-asset"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = { version = "3", features = ["json"] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-single-instance = "2"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "=0.39.1"

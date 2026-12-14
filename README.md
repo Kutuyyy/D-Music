@@ -58,6 +58,8 @@ yaitu memutar dan menyimpan musikmu dengan nyaman.
 - Urutan lagu bisa digeser dengan drag and drop.
 - Tambahkan lagu dari hasil pencarian, link yang ditempel, atau menu
   tambah ke playlist di tiap baris.
+- Link playlist yang dibagikan bisa dibuka langsung di aplikasi lewat
+  deep link `d-music://playlist/<kode>`.
 
 ### Downloader
 - Unduh satu lagu, beberapa lagu terpilih, atau seluruh isi playlist
