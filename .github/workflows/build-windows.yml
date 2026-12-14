@@ -11,6 +11,8 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
+    outputs:
+      artifact-id: ${{ steps.upload-windows.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
 
@@ -49,6 +51,7 @@ jobs:
           Copy-Item src-tauri/target/x86_64-pc-windows-msvc/release/youtube-ringan.exe D-Music.exe
 
       - name: Upload installer
+        id: upload-windows
         uses: actions/upload-artifact@v4
         with:
           name: D-Music-Windows
@@ -149,3 +152,47 @@ jobs:
           files: |
             D-Music_*_universal.dmg
             D-Music_*_universal.app.zip
+
+  signpath:
+    needs: build-windows
+    if: vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_PROJECT_SLUG != '' && vars.SIGNPATH_SIGNING_POLICY_SLUG != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Periksa secret SignPath
+        id: check
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: |
+          if [ -n "$SIGNPATH_API_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "SIGNPATH_API_TOKEN belum diisi, signing dilewati."
+          fi
+
+      - name: Submit signing request ke SignPath
+        if: steps.check.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ needs.build-windows.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+
+      - name: Ganti asset rilis dengan installer bertanda tangan
+        if: steps.check.outputs.enabled == 'true' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          find signed -type f -name '*.exe' -print
+          for f in $(find signed -type f -name '*.exe'); do
+            gh release upload "$GITHUB_REF_NAME" "$f" --clobber --repo "$GITHUB_REPOSITORY"
+          done

@@ -152,6 +152,18 @@ D-Music gratis dan open source. Kalau aplikasi ini menemani harimu dan
 kamu ingin mendukung pengembangannya, kamu bisa donasi lewat
 [Saweria](https://saweria.co/dimzhub). Terima kasih banyak.
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io),
+certificate by [SignPath Foundation](https://signpath.org).
+
+- Committers and reviewers: [Kutuyyy](https://github.com/Kutuyyy)
+- Approvers: [Kutuyyy](https://github.com/Kutuyyy)
+
+D-Music does not collect personal data for advertising or tracking.
+Account features only use the profile information needed to provide the
+service, and the application can be uninstalled through Windows Settings.
+
 ## Lisensi
 
 Kode shell desktop D-Music berlisensi MIT. Antarmuka, nama, logo, dan
