@@ -12,7 +12,7 @@ langsung dari satu jendela kecil yang selalu siap di atas aplikasi lain.
 [![Release](https://img.shields.io/github/v/release/Kutuyyy/D-Music?style=flat-square)](https://github.com/Kutuyyy/D-Music/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%2B%20macOS-blue?style=flat-square)](#instalasi)
 [![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%20%2B%20Rust-orange?style=flat-square)](https://tauri.app)
-[![License](https://img.shields.io/badge/license-shell%20terbuka%20%2F%20UI%20proprietary-green?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT%20(shell)%20%2F%20UI%20proprietary-green?style=flat-square)](LICENSE)
 
 [Unduh versi terbaru](https://github.com/Kutuyyy/D-Music/releases/latest) ·
 [Laporkan bug](https://github.com/Kutuyyy/D-Music/issues) ·
@@ -148,8 +148,9 @@ kamu ingin mendukung pengembangannya, kamu bisa donasi lewat
 
 ## Lisensi
 
-Shell desktop D-Music terbuka untuk diperiksa. Antarmuka D-Music bersifat
-proprietary dan dimuat dari server resmi D-Music di music.dimzhub.my.id.
+Kode shell desktop D-Music berlisensi MIT. Antarmuka, nama, logo, dan
+workflow D-Music bersifat proprietary; antarmukanya dimuat dari server
+resmi D-Music di music.dimzhub.my.id.
 Lihat [LICENSE](LICENSE). yt-dlp dan ffmpeg adalah proyek open source
 dengan lisensinya masing-masing.
 
