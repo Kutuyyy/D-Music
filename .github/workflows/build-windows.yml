@@ -42,13 +42,13 @@ jobs:
           $expected = (Select-String -Path SHA2-256SUMS -Pattern ' yt-dlp\.exe$').Line.Split(' ')[0]
           $actual = (Get-FileHash tools/yt-dlp.exe -Algorithm SHA256).Hash.ToLower()
           if ($actual -ne $expected) { throw "SHA-256 yt-dlp.exe tidak cocok" }
-          Invoke-WebRequest https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip -OutFile ffmpeg.zip
+          Invoke-WebRequest https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip -OutFile ffmpeg.zip -MaximumRetryCount 5 -RetryIntervalSec 10
           Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-extract -Force
           $ff = Get-ChildItem ffmpeg-extract -Recurse -Filter ffmpeg.exe | Select-Object -First 1
           Copy-Item $ff.FullName tools/ffmpeg.exe
 
       - name: Build aplikasi Windows
-        run: tauri build --target x86_64-pc-windows-msvc -- --locked
+        run: tauri build --target x86_64-pc-windows-msvc
 
       - name: Siapkan asset rilis Windows
         shell: pwsh
@@ -119,7 +119,7 @@ jobs:
           file tools/yt-dlp tools/ffmpeg
 
       - name: Build aplikasi macOS universal
-        run: tauri build --target universal-apple-darwin --bundles app -- --locked
+        run: tauri build --target universal-apple-darwin --bundles app
 
       - name: Ad-hoc sign D-Music.app
         run: |
