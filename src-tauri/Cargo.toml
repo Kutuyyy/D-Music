@@ -1,6 +1,6 @@
 [package]
 name = "youtube-ringan"
-version = "1.5.1"
+version = "1.5.2"
 description = "D-Music — floating player musik & video (Rust/Tauri)"
 authors = ["Dimz"]
 edition = "2021"
@@ -19,7 +19,7 @@ tauri-plugin-single-instance = "2"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "=0.39.1"
-windows = { version = "0.62", default-features = false, features = ["std"] }
+windows = { version = "0.62", default-features = false, features = ["std", "Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell"] }
 
 [profile.release]
 codegen-units = 1

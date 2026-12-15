@@ -2589,27 +2589,60 @@ fn dl_default_folder() -> String {
     "Downloads/D-Music".to_string()
 }
 
+#[cfg(target_os = "windows")]
+fn pick_folder_windows(owner: Option<usize>) -> Option<String> {
+    use windows::core::w;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER,
+        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+    };
+    use windows::Win32::UI::Shell::{
+        FileOpenDialog, IFileOpenDialog, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FOS_PICKFOLDERS,
+        SIGDN_FILESYSPATH,
+    };
+
+    unsafe {
+        let hr = CoInitializeEx(
+            None,
+            COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE,
+        );
+        if hr.is_err() {
+            return None;
+        }
+        let result = (|| -> Option<String> {
+            let dialog: IFileOpenDialog =
+                CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+            let options = dialog.GetOptions().ok()?;
+            dialog
+                .SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST)
+                .ok()?;
+            let _ = dialog.SetTitle(w!("Pilih folder download D-Music"));
+            let owner = owner.map(|h| HWND(h as *mut std::ffi::c_void));
+            dialog.Show(owner).ok()?;
+            let item = dialog.GetResult().ok()?;
+            let name = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+            let path = name.to_string().ok();
+            CoTaskMemFree(Some(name.as_ptr() as *const std::ffi::c_void));
+            path.filter(|p| !p.is_empty())
+        })();
+        CoUninitialize();
+        result
+    }
+}
+
 #[tauri::command]
-fn dl_pick_folder() -> Option<String> {
+fn dl_pick_folder(window: tauri::WebviewWindow) -> Option<String> {
     #[cfg(target_os = "windows")]
     {
-        use std::os::windows::process::CommandExt;
-        let script = "Add-Type -AssemblyName System.Windows.Forms; \
-            $d = New-Object System.Windows.Forms.FolderBrowserDialog; \
-            $d.Description = 'Pilih folder download D-Music'; \
-            if ($d.ShowDialog() -eq 'OK') { Write-Output $d.SelectedPath }";
-        let out = Command::new("powershell")
-            .args(["-NoProfile", "-STA", "-Command", script])
-            .creation_flags(0x0800_0000)
-            .output()
-            .ok()?;
-        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if path.is_empty() {
-            None
-        } else {
-            Some(path)
-        }
+        let owner = window.hwnd().ok().map(|h| h.0 as usize);
+        std::thread::spawn(move || pick_folder_windows(owner))
+            .join()
+            .ok()
+            .flatten()
     }
+    #[cfg(not(target_os = "windows"))]
+    let _ = &window;
     #[cfg(target_os = "macos")]
     {
         let script = "POSIX path of (choose folder with prompt \"Pilih folder download D-Music\")";
