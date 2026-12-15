@@ -4666,7 +4666,7 @@ dependencies = [
 
 [[package]]
 name = "youtube-ringan"
-version = "1.5.3"
+version = "1.5.5"
 dependencies = [
  "serde",
  "serde_json",
