@@ -1942,12 +1942,25 @@ fn main() {
                 .always_on_top(false)
                 .resizable(true)
                 .shadow(false)
+                // wry forwards this handler to every frame, not only the
+                // top level: on WKWebView (macOS) it also cancelled the
+                // YouTube embed iframe navigation, which broke Mac
+                // playback since v1.4.4. Allow about:blank and the embed
+                // hosts; the app window itself still cannot leave the
+                // D-Music origins.
                 .on_navigation(|url| {
-                    url.scheme() == "https"
-                        && matches!(
-                            url.host_str(),
-                            Some("music.dimzhub.my.id" | "d-music.cv" | "www.d-music.cv")
-                        )
+                    (url.scheme() == "about" && url.path() == "blank")
+                        || (url.scheme() == "https"
+                            && matches!(
+                                url.host_str(),
+                                Some(
+                                    "music.dimzhub.my.id"
+                                        | "d-music.cv"
+                                        | "www.d-music.cv"
+                                        | "www.youtube-nocookie.com"
+                                        | "www.youtube.com"
+                                )
+                            ))
                 })
                 .initialization_script(BRIDGE_JS);
             #[cfg(target_os = "windows")]

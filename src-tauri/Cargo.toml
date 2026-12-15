@@ -1,6 +1,6 @@
 [package]
 name = "youtube-ringan"
-version = "1.5.2"
+version = "1.5.3"
 description = "D-Music — floating player musik & video (Rust/Tauri)"
 authors = ["Dimz"]
 edition = "2021"
