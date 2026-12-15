@@ -16,6 +16,9 @@ OutFile "D-Music-Setup-${APPVERSION}.exe"
 InstallDir "$LOCALAPPDATA\Programs\D-Music"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
+; Tanpa tombol Ignore: file yang gagal ditulis tidak boleh dilewati
+; diam-diam (instalasi rusak). Hanya Abort/Retry.
+AllowSkipFiles off
 VIProductVersion "1.5.6.0"
 VIAddVersionKey "ProductName" "${APPNAME}"
 VIAddVersionKey "FileVersion" "${APPVERSION}"
@@ -75,9 +78,9 @@ FunctionEnd
 ; (D-Music / YouTube Ringan di Programs), ffmpeg milik pengguna di tempat
 ; lain tidak disentuh.
 Function KillInstallProcesses
-  nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Name 'D-Music','YouTube Ringan','youtube-ringan' -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and ($$_.Path -like ($$env:LOCALAPPDATA + '\Programs\D-Music\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\Programs\YouTube Ringan\*')) } | Stop-Process -Force -ErrorAction SilentlyContinue"`
+  nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Name 'D-Music','YouTube Ringan','youtube-ringan' -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and ($$_.Path -like ($$env:LOCALAPPDATA + '\Programs\D-Music\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\Programs\YouTube Ringan\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\D-Music\*')) } | Stop-Process -Force -ErrorAction SilentlyContinue"`
   Sleep 600
-  nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Name 'yt-dlp','ffmpeg' -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and ($$_.Path -like ($$env:LOCALAPPDATA + '\Programs\D-Music\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\Programs\YouTube Ringan\*')) } | Stop-Process -Force -ErrorAction SilentlyContinue"`
+  nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Name 'yt-dlp','ffmpeg' -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and ($$_.Path -like ($$env:LOCALAPPDATA + '\Programs\D-Music\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\Programs\YouTube Ringan\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\D-Music\*')) } | Stop-Process -Force -ErrorAction SilentlyContinue"`
   Sleep 600
 FunctionEnd
 
@@ -95,12 +98,18 @@ Function EnsureFilesUnlocked
     Delete "$INSTDIR\${EXENAME}"
     Delete "$INSTDIR\tools\yt-dlp.exe"
     Delete "$INSTDIR\tools\ffmpeg.exe"
+    Delete "$INSTDIR\tools\yt-dlp.bin"
+    Delete "$INSTDIR\tools\ffmpeg.bin"
     Delete "$INSTDIR\${EXENAME}.old-*"
     Delete "$INSTDIR\tools\yt-dlp.exe.old-*"
     Delete "$INSTDIR\tools\ffmpeg.exe.old-*"
+    Delete "$INSTDIR\tools\yt-dlp.bin.old-*"
+    Delete "$INSTDIR\tools\ffmpeg.bin.old-*"
     ${IfNot} ${FileExists} "$INSTDIR\${EXENAME}"
     ${AndIfNot} ${FileExists} "$INSTDIR\tools\ffmpeg.exe"
     ${AndIfNot} ${FileExists} "$INSTDIR\tools\yt-dlp.exe"
+    ${AndIfNot} ${FileExists} "$INSTDIR\tools\ffmpeg.bin"
+    ${AndIfNot} ${FileExists} "$INSTDIR\tools\yt-dlp.bin"
       Return
     ${EndIf}
     IntOp $2 $2 + 1
@@ -144,18 +153,48 @@ Function EnsureFilesUnlocked
           Rename "$INSTDIR\tools\ffmpeg.exe" "$INSTDIR\tools\ffmpeg.exe.old-$3"
         ${EndIf}
     ${EndIf}
+    ${If} ${FileExists} "$INSTDIR\tools\yt-dlp.bin"
+      StrCpy $3 1
+      rn_ytdlp_bin:
+        ${If} ${FileExists} "$INSTDIR\tools\yt-dlp.bin.old-$3"
+          IntOp $3 $3 + 1
+          ${If} $3 < 1000
+            Goto rn_ytdlp_bin
+          ${EndIf}
+        ${Else}
+          Rename "$INSTDIR\tools\yt-dlp.bin" "$INSTDIR\tools\yt-dlp.bin.old-$3"
+        ${EndIf}
+    ${EndIf}
+    ${If} ${FileExists} "$INSTDIR\tools\ffmpeg.bin"
+      StrCpy $3 1
+      rn_ffmpeg_bin:
+        ${If} ${FileExists} "$INSTDIR\tools\ffmpeg.bin.old-$3"
+          IntOp $3 $3 + 1
+          ${If} $3 < 1000
+            Goto rn_ffmpeg_bin
+          ${EndIf}
+        ${Else}
+          Rename "$INSTDIR\tools\ffmpeg.bin" "$INSTDIR\tools\ffmpeg.bin.old-$3"
+        ${EndIf}
+    ${EndIf}
     ; Proses dari file ter-rename ditutup sekali lagi berurutan agar tidak
     ; memulai download baru selama penulisan file.
     Call KillInstallProcesses
     Delete "$INSTDIR\${EXENAME}"
     Delete "$INSTDIR\tools\yt-dlp.exe"
     Delete "$INSTDIR\tools\ffmpeg.exe"
+    Delete "$INSTDIR\tools\yt-dlp.bin"
+    Delete "$INSTDIR\tools\ffmpeg.bin"
     Delete "$INSTDIR\${EXENAME}.old-*"
     Delete "$INSTDIR\tools\yt-dlp.exe.old-*"
     Delete "$INSTDIR\tools\ffmpeg.exe.old-*"
+    Delete "$INSTDIR\tools\yt-dlp.bin.old-*"
+    Delete "$INSTDIR\tools\ffmpeg.bin.old-*"
     ${IfNot} ${FileExists} "$INSTDIR\${EXENAME}"
     ${AndIfNot} ${FileExists} "$INSTDIR\tools\ffmpeg.exe"
     ${AndIfNot} ${FileExists} "$INSTDIR\tools\yt-dlp.exe"
+    ${AndIfNot} ${FileExists} "$INSTDIR\tools\ffmpeg.bin"
+    ${AndIfNot} ${FileExists} "$INSTDIR\tools\yt-dlp.bin"
       Return
     ${EndIf}
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "File D-Music lama masih dipakai program lain (mungkin download sedang berjalan).$\r$\nTutup D-Music dan tunggu download selesai, lalu klik Retry untuk melanjutkan instalasi." IDRETRY unlock_retry
@@ -165,6 +204,43 @@ Function EnsureFilesUnlocked
       Goto unlock_loop
 FunctionEnd
 
+; Downloader ditulis sebagai tools\*.bin (bukan langsung .exe) agar
+; penulisan file besar di instalasi pertama tidak jadi target kunci
+; pemindaian antivirus; di sini di-rename ke *.exe dengan retry berjeda.
+Function RenameToolsWithRetry
+  StrCpy $2 0
+  post_rename:
+    ${If} ${FileExists} "$INSTDIR\tools\yt-dlp.bin"
+      Delete "$INSTDIR\tools\yt-dlp.exe"
+      Rename "$INSTDIR\tools\yt-dlp.bin" "$INSTDIR\tools\yt-dlp.exe"
+    ${EndIf}
+    ${If} ${FileExists} "$INSTDIR\tools\ffmpeg.bin"
+      Delete "$INSTDIR\tools\ffmpeg.exe"
+      Rename "$INSTDIR\tools\ffmpeg.bin" "$INSTDIR\tools\ffmpeg.exe"
+    ${EndIf}
+    ${If} ${FileExists} "$INSTDIR\tools\yt-dlp.exe"
+    ${AndIf} ${FileExists} "$INSTDIR\tools\ffmpeg.exe"
+    ${AndIfNot} ${FileExists} "$INSTDIR\tools\yt-dlp.bin"
+    ${AndIfNot} ${FileExists} "$INSTDIR\tools\ffmpeg.bin"
+      Return
+    ${EndIf}
+    IntOp $2 $2 + 1
+    ${If} $2 < 15
+      Sleep 1000
+      Goto post_rename
+    ${EndIf}
+    ${IfNot} ${FileExists} "$INSTDIR\tools\yt-dlp.bin"
+    ${AndIfNot} ${FileExists} "$INSTDIR\tools\ffmpeg.bin"
+      MessageBox MB_OK|MB_ICONEXCLAMATION "File downloader D-Music (yt-dlp/ffmpeg) tidak ditemukan sesudah penulisan, kemungkinan dikarantina antivirus.$\r\nIzinkan D-Music di antivirus, lalu jalankan installer ini lagi."
+      Abort "Instalasi tidak lengkap: file downloader hilang."
+    ${EndIf}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "File downloader D-Music (yt-dlp/ffmpeg) masih dipindai/dikunci antivirus.$\r\nTunggu beberapa detik, lalu klik Retry. Bila berulang, izinkan folder $INSTDIR di antivirus." IDRETRY post_retry
+    Abort "Instalasi dibatalkan: file downloader masih terkunci antivirus."
+    post_retry:
+      StrCpy $2 0
+      Goto post_rename
+FunctionEnd
+
 Section "Install"
   ; Upgrade di tempat: tutup versi lama yang sedang jalan (termasuk yang
   ; sembunyi di tray) supaya file-nya tidak terkunci, lalu timpa file lama.
@@ -172,6 +248,7 @@ Section "Install"
   ; tidak ada duplikat/numpuk.
   DetailPrint "Menutup D-Music versi lama bila sedang berjalan..."
   Call EnsureFilesUnlocked
+  SetOverwrite on
 
   SetOutPath "$INSTDIR"
   Delete "$INSTDIR\${EXENAME}"
@@ -181,15 +258,19 @@ Section "Install"
   RMDir "$INSTDIR\tools"
   Delete "$INSTDIR\youtube-ringan.exe"
   Delete "$INSTDIR\icon.ico"
-  File "/oname=${EXENAME}" "..\src-tauri\target\x86_64-pc-windows-msvc\release\youtube-ringan.exe"
-  ; Downloader: yt-dlp + ffmpeg terbundel di folder tools
+  File "/oname=${EXENAME}" "..\src-tauri\target\x86_64-pc-windows-msvc\release\D-Music.exe"
+  ; Downloader: yt-dlp + ffmpeg terbundel di folder tools, ditulis
+  ; sebagai *.bin lalu di-rename ke *.exe (retry antivirus di atas).
   SetOutPath "$INSTDIR\tools"
-  File "..\tools\yt-dlp.exe"
-  File "..\tools\ffmpeg.exe"
+  File "/oname=yt-dlp.bin" "..\tools\yt-dlp.exe"
+  File "/oname=ffmpeg.bin" "..\tools\ffmpeg.exe"
   SetOutPath "$INSTDIR"
+  Call RenameToolsWithRetry
   Delete "$INSTDIR\${EXENAME}.old-*"
   Delete "$INSTDIR\tools\yt-dlp.exe.old-*"
   Delete "$INSTDIR\tools\ffmpeg.exe.old-*"
+  Delete "$INSTDIR\tools\yt-dlp.bin.old-*"
+  Delete "$INSTDIR\tools\ffmpeg.bin.old-*"
 
   ; WebView2 Runtime: pasang bootstrapper resmi Microsoft bila belum ada
   ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
@@ -250,9 +331,9 @@ SectionEnd
 
 
 Function un.KillInstallProcesses
-  nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Name 'D-Music','YouTube Ringan','youtube-ringan' -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and ($$_.Path -like ($$env:LOCALAPPDATA + '\Programs\D-Music\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\Programs\YouTube Ringan\*')) } | Stop-Process -Force -ErrorAction SilentlyContinue"`
+  nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Name 'D-Music','YouTube Ringan','youtube-ringan' -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and ($$_.Path -like ($$env:LOCALAPPDATA + '\Programs\D-Music\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\Programs\YouTube Ringan\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\D-Music\*')) } | Stop-Process -Force -ErrorAction SilentlyContinue"`
   Sleep 600
-  nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Name 'yt-dlp','ffmpeg' -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and ($$_.Path -like ($$env:LOCALAPPDATA + '\Programs\D-Music\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\Programs\YouTube Ringan\*')) } | Stop-Process -Force -ErrorAction SilentlyContinue"`
+  nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Process -Name 'yt-dlp','ffmpeg' -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and ($$_.Path -like ($$env:LOCALAPPDATA + '\Programs\D-Music\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\Programs\YouTube Ringan\*') -or $$_.Path -like ($$env:LOCALAPPDATA + '\D-Music\*')) } | Stop-Process -Force -ErrorAction SilentlyContinue"`
   Sleep 600
 FunctionEnd
 
@@ -264,9 +345,13 @@ Section "Uninstall"
   Delete "$INSTDIR\${EXENAME}"
   Delete "$INSTDIR\tools\yt-dlp.exe"
   Delete "$INSTDIR\tools\ffmpeg.exe"
+  Delete "$INSTDIR\tools\yt-dlp.bin"
+  Delete "$INSTDIR\tools\ffmpeg.bin"
   Delete "$INSTDIR\${EXENAME}.old-*"
   Delete "$INSTDIR\tools\yt-dlp.exe.old-*"
   Delete "$INSTDIR\tools\ffmpeg.exe.old-*"
+  Delete "$INSTDIR\tools\yt-dlp.bin.old-*"
+  Delete "$INSTDIR\tools\ffmpeg.bin.old-*"
   RMDir "$INSTDIR\tools"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"

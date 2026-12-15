@@ -1,8 +1,8 @@
 {
   "bundle": {
     "resources": {
-      "../tools/yt-dlp.exe": "tools/yt-dlp.exe",
-      "../tools/ffmpeg.exe": "tools/ffmpeg.exe"
+      "../tools/yt-dlp.exe": "tools/yt-dlp.bin",
+      "../tools/ffmpeg.exe": "tools/ffmpeg.bin"
     }
   }
 }

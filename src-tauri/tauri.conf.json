@@ -41,6 +41,7 @@
   },
   "identifier": "my.id.dimzhub.youtube-ringan",
   "productName": "D-Music",
+  "mainBinaryName": "D-Music",
   "version": "1.5.6",
   "plugins": {
     "deep-link": {

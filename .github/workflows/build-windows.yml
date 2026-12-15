@@ -54,7 +54,7 @@ jobs:
       - name: Siapkan asset rilis Windows
         shell: pwsh
         run: |
-          Copy-Item src-tauri/target/x86_64-pc-windows-msvc/release/youtube-ringan.exe D-Music.exe
+          Copy-Item src-tauri/target/x86_64-pc-windows-msvc/release/D-Music.exe D-Music.exe
 
       - name: Upload installer
         id: upload-windows
