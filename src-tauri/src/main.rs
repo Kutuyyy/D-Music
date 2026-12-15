@@ -2645,53 +2645,59 @@ fn pick_folder_windows(owner: Option<usize>) -> Option<String> {
 }
 
 #[tauri::command]
-fn dl_pick_folder(window: tauri::WebviewWindow) -> Option<String> {
+async fn dl_pick_folder(window: tauri::WebviewWindow) -> Option<String> {
     #[cfg(target_os = "windows")]
-    {
-        let owner = window.hwnd().ok().map(|h| h.0 as usize);
-        std::thread::spawn(move || pick_folder_windows(owner))
-            .join()
-            .ok()
-            .flatten()
-    }
+    let owner = window.hwnd().ok().map(|h| h.0 as usize);
     #[cfg(not(target_os = "windows"))]
     let _ = &window;
-    #[cfg(target_os = "macos")]
-    {
-        let script = "POSIX path of (choose folder with prompt \"Pilih folder download D-Music\")";
-        let out = Command::new("osascript")
-            .args(["-e", script])
-            .output()
-            .ok()?;
-        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if path.is_empty() {
-            None
-        } else {
-            Some(path.trim_end_matches('/').to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "windows")]
+        {
+            std::thread::spawn(move || pick_folder_windows(owner))
+                .join()
+                .ok()
+                .flatten()
         }
-    }
-    #[cfg(target_os = "linux")]
-    {
-        for (prog, args) in [
-            ("zenity", vec!["--file-selection", "--directory", "--title=Pilih folder download D-Music"]),
-            ("kdialog", vec!["--getexistingdirectory", ".", "--title", "Pilih folder download D-Music"]),
-        ] {
-            if let Ok(out) = Command::new(prog).args(&args).output() {
-                if out.status.success() {
-                    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
-                    if !path.is_empty() {
-                        return Some(path);
-                    }
-                    return None;
-                }
+        #[cfg(target_os = "macos")]
+        {
+            let script = "POSIX path of (choose folder with prompt \"Pilih folder download D-Music\")";
+            let out = Command::new("osascript")
+                .args(["-e", script])
+                .output()
+                .ok()?;
+            let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if path.is_empty() {
+                None
+            } else {
+                Some(path.trim_end_matches('/').to_string())
             }
         }
-        None
-    }
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    {
-        None
-    }
+        #[cfg(target_os = "linux")]
+        {
+            for (prog, args) in [
+                ("zenity", vec!["--file-selection", "--directory", "--title=Pilih folder download D-Music"]),
+                ("kdialog", vec!["--getexistingdirectory", ".", "--title", "Pilih folder download D-Music"]),
+            ] {
+                if let Ok(out) = Command::new(prog).args(&args).output() {
+                    if out.status.success() {
+                        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                        if !path.is_empty() {
+                            return Some(path);
+                        }
+                        return None;
+                    }
+                }
+            }
+            None
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+        {
+            None
+        }
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 #[tauri::command]
